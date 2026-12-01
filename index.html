@@ -10,7 +10,6 @@
     :root {
       --bg: #0f172a;
       --card: #1e293b;
-      --card-active: #1e293b;
       --border: #334155;
       --text: #f8fafc;
       --muted: #94a3b8;
@@ -19,7 +18,6 @@
       --green: #10b981;
       --yellow: #eab308;
       --purple: #a855f7;
-      --red: #ef4444;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -28,7 +26,6 @@
       background: var(--bg); color: var(--text);
       padding-bottom: 90px;
     }
-    /* Header */
     .header {
       position: sticky; top: 0; z-index: 50;
       background: rgba(15, 23, 42, 0.95);
@@ -52,18 +49,14 @@
       cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
     }
     .btn-primary-sm { background: var(--blue); border-color: var(--blue); color: #fff; }
-    /* Tabs */
     .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .tab-btn {
       background: var(--card); border: 1px solid var(--border); color: var(--muted);
       padding: 9px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;
     }
     .tab-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
-
-    /* Container */
     .container { padding: 14px; max-width: 600px; margin: 0 auto; }
 
-    /* Cards */
     .task-card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 16px; padding: 14px; margin-bottom: 14px;
@@ -90,14 +83,37 @@
       background: rgba(15, 23, 42, 0.6); border-radius: 12px; padding: 12px; margin-bottom: 12px;
     }
     .time-flight {
-      display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px;
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 8px;
     }
     .big-time { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; }
-    .flight-tag { font-size: 15px; font-weight: 700; color: #38bdf8; }
+    .flight-btn {
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #38bdf8;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 800;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .flight-btn:active { transform: scale(0.96); }
+    .flight-live-banner {
+      background: rgba(16, 185, 129, 0.15);
+      border-left: 3px solid var(--green);
+      color: #6ee7b7;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
     .route-text { font-size: 16px; font-weight: 700; line-height: 1.4; color: #f1f5f9; }
     .sub-info { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
 
-    /* Status & Stepper */
     .status-bar {
       display: flex; justify-content: space-between; align-items: center;
       font-size: 13px; color: #cbd5e1; margin-bottom: 10px;
@@ -125,7 +141,6 @@
       padding: 4px 6px; cursor: pointer; text-decoration: underline;
     }
 
-    /* History & Reconciliation */
     .summary-box {
       background: var(--card); border: 1px solid var(--border);
       border-radius: 14px; padding: 14px; margin-bottom: 14px;
@@ -144,7 +159,6 @@
       font-size: 12px; color: #cbd5e1; margin-top: 8px;
     }
 
-    /* Modal */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.75);
       z-index: 100; display: none; align-items: flex-end; justify-content: center;
@@ -174,9 +188,7 @@
       background: #334155; color: #e2e8f0; border: none; padding: 5px 10px;
       border-radius: 20px; font-size: 12px; cursor: pointer;
     }
-    .empty-state {
-      text-align: center; padding: 50px 20px; color: var(--muted);
-    }
+    .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -190,7 +202,9 @@
         <span>•</span>
         <span id="mapModeLabel" onclick="toggleMapApp()" style="cursor:pointer; text-decoration:underline;">🗺️ Google Maps</span>
         <span>•</span>
-        <span><i id="syncDot" class="sync-dot"></i> <span id="syncText">本機模式</span></span>
+        <span onclick="manualPullFromCloud()" style="cursor:pointer;" title="點擊立即更新航班與班表">
+          <i id="syncDot" class="sync-dot"></i> <span id="syncText">本機模式</span>
+        </span>
       </div>
     </div>
     <div class="quick-actions">
@@ -206,10 +220,8 @@
 </div>
 
 <div class="container">
-  <!-- Active Tasks View -->
   <div id="viewActive"></div>
 
-  <!-- History & Reconciliation View -->
   <div id="viewHistory" style="display:none;">
     <div class="summary-box">
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -278,7 +290,7 @@
 
     <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
       <div>
-        <label class="form-label">4. 航班編號（選填）</label>
+        <label class="form-label">4. 航班編號（點擊可查即時動態）</label>
         <input type="text" id="fFlight" class="form-input" placeholder="例：NX616" />
       </div>
       <div>
@@ -323,23 +335,27 @@
   </div>
 </div>
 
-<!-- Settings / Sync Modal -->
+<!-- Settings Modal -->
 <div id="settingsModal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
-      <h2>⚙️ 雲端同步與系統設定</h2>
+      <h2>⚙️ 雲端同步與航班設定</h2>
       <button class="btn-icon" onclick="closeModal('settingsModal')">✕</button>
     </div>
     <div class="form-group">
       <label class="form-label">Google Apps Script 網頁應用程式網址（實時同步用）</label>
       <input type="url" id="gasUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/..../exec" />
-      <div style="font-size:12px; color:var(--muted); margin-top:6px; line-height:1.5;">
-        貼上部署後的網址，手機按按鈕與電腦編輯試算表將自動雙向同步；留空則以手機本機模式運作。
-      </div>
     </div>
     <div style="display:flex; gap:8px; margin-bottom:14px;">
       <button class="btn-icon btn-primary-sm" style="flex:1; justify-content:center;" onclick="saveSettings()">💾 儲存並立即同步</button>
-      <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud()">🔄 從試算表拉取最新</button>
+      <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud()">🔄 立即拉取最新動態</button>
+    </div>
+    <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
+      <label class="form-label">點擊航班編號時開啟的即時動態來源</label>
+      <div class="seg-group">
+        <button type="button" class="seg-btn" id="flightGoogle" onclick="setFlightSource('google')">Google 航班動態</button>
+        <button type="button" class="seg-btn" id="flightFr24" onclick="setFlightSource('fr24')">FlightRadar24 雷達</button>
+      </div>
     </div>
     <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
       <label class="form-label">導航 App 預設偏好</label>
@@ -359,24 +375,29 @@
 </div>
 
 <script>
-  // State
   let tasks = JSON.parse(localStorage.getItem('jg_tasks') || '[]');
   let syncQueue = JSON.parse(localStorage.getItem('jg_sync_queue') || '[]');
   let gasUrl = localStorage.getItem('jg_gas_url') || '';
   let mapApp = localStorage.getItem('jg_map_app') || 'google';
+  let flightSource = localStorage.getItem('jg_flight_src') || 'google';
   let currentTab = 'active';
   let formState = { type: 'pickup', terminal: 'T1' };
 
-  const DAYUAN_DEST = '25.0605,121.2015'; // 大園交流道中正東路待命點
+  const DAYUAN_DEST = '25.0605,121.2015';
 
-  // Init
   window.addEventListener('DOMContentLoaded', () => {
     updateClock();
     setInterval(updateClock, 15000);
+    // 每 2 分鐘自動向 Google 試算表拉取最新班表與定時更新的航班動態
+    setInterval(() => {
+      if (gasUrl && navigator.onLine && document.visibilityState === 'visible') {
+        manualPullFromCloud(true);
+      }
+    }, 120000);
+
     updateMapLabel();
     updateSyncStatusUI();
 
-    // Check URL params (for iOS Shortcuts integration)
     const params = new URLSearchParams(window.location.search);
     if (params.has('time') && (params.has('dest') || params.has('dropoff'))) {
       const todayStr = new Date().toISOString().split('T')[0];
@@ -392,6 +413,7 @@
         dropoff: params.get('dest') || params.get('dropoff') || '',
         fare: params.get('fare') || '',
         note: params.get('note') || '',
+        flightStatus: '',
         status: 'active',
         step: 0,
         t1: '', t2: '', t3: '', t4: ''
@@ -408,6 +430,13 @@
     render();
     if (gasUrl) {
       flushSyncQueue().then(() => manualPullFromCloud(true));
+    }
+  });
+
+  // 切回網頁時自動刷新最新動態
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && gasUrl && navigator.onLine) {
+      manualPullFromCloud(true);
     }
   });
 
@@ -430,16 +459,31 @@
     return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   }
 
+  // 航班動態跳轉網址產生器
+  function getFlightTrackerUrl(flightCode) {
+    const clean = (flightCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (!clean) return '#';
+    if (flightSource === 'fr24') {
+      return `https://www.flightradar24.com/data/flights/${clean.toLowerCase()}`;
+    }
+    return `https://www.google.com/search?q=${encodeURIComponent(clean + ' 航班動態')}`;
+  }
+
+  function setFlightSource(src) {
+    flightSource = src;
+    localStorage.setItem('jg_flight_src', src);
+    document.getElementById('flightGoogle').classList.toggle('active', src === 'google');
+    document.getElementById('flightFr24').classList.toggle('active', src === 'fr24');
+    render();
+  }
+
   // Navigation Helper
   function openNav(destination) {
     if (!destination) return;
     const encoded = encodeURIComponent(destination);
-    let url = '';
-    if (mapApp === 'apple') {
-      url = `http://maps.apple.com/?daddr=${encoded}&dirflg=d`;
-    } else {
-      url = `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
-    }
+    const url = mapApp === 'apple'
+      ? `http://maps.apple.com/?daddr=${encoded}&dirflg=d`
+      : `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
     window.open(url, '_blank');
   }
 
@@ -462,7 +506,6 @@
       mapApp === 'google' ? '🗺️ Google Maps' : '🍎 Apple 地圖';
   }
 
-  // Tabs
   function switchTab(tab) {
     currentTab = tab;
     document.getElementById('tabActive').classList.toggle('active', tab === 'active');
@@ -472,19 +515,12 @@
     render();
   }
 
-  // Core Stepper & Timestamps Logic
   function advanceStep(id) {
     const task = tasks.find(t => t.id === id);
     if (!task) return;
     const nowStr = getNowHHMM();
 
     if (task.type === 'pickup') {
-      // 接機 5 階段推進：
-      // 0: 初始 -> 按下導航大園待命 (step 變成 1)
-      // 1: 待命中 -> 按下第1通電話：飛機落地 (記錄 t1, step 變成 2)
-      // 2: 已落地 -> 按下第2通電話：接到人 ➔ 導航進T1/T2接機區 (記錄 t2, step 變成 3)
-      // 3: 進場接人 -> 按下乘客已上車 ➔ 導航至目的地 (記錄 t3, step 變成 4)
-      // 4: 載客中 -> 按下客人下車完工歸檔 (記錄 t4, status 變成 done)
       if (task.step === 0) {
         task.step = 1;
         openNav(DAYUAN_DEST);
@@ -507,11 +543,6 @@
         task.status = 'done';
       }
     } else {
-      // 點對點 / 送機 4 階段推進：
-      // 0: 初始 -> 出發前往上車點 (記錄 t1, 導航上車點, step 變成 1)
-      // 1: 前往接人中 -> 已抵達上車點 (記錄 t2, step 變成 2)
-      // 2: 已抵達門口 -> 乘客已上車 ➔ 導航目的地 (記錄 t3, 導航下車點, step 變成 3)
-      // 3: 前往目的地 -> 已送達歸檔 (記錄 t4, status 變成 done)
       if (task.step === 0) {
         task.t1 = nowStr;
         task.step = 1;
@@ -594,7 +625,6 @@
     }
   }
 
-  // Render
   function render() {
     const activeTasks = tasks
       .filter(t => t.status !== 'done')
@@ -607,7 +637,6 @@
     document.getElementById('activeCount').textContent = activeTasks.length;
     document.getElementById('historyCount').textContent = doneTasks.length;
 
-    // Render Active
     const activeEl = document.getElementById('viewActive');
     if (activeTasks.length === 0) {
       activeEl.innerHTML = `
@@ -645,7 +674,6 @@
           ? `桃園機場 ${t.terminal || 'T1'} ➔ ${t.dropoff}`
           : `${t.pickup} ➔ ${t.dropoff}`;
 
-        // Stepper status & main button
         let statusText = '';
         let btnText = '';
         let btnClass = 'btn-step-0';
@@ -692,6 +720,14 @@
           }
         }
 
+        const flightLinkHtml = t.flight
+          ? `<a class="flight-btn" href="${getFlightTrackerUrl(t.flight)}" target="_blank" rel="noopener">✈️ ${t.flight} 📡 查動態 ↗</a>`
+          : '';
+
+        const liveBannerHtml = t.flightStatus
+          ? `<div class="flight-live-banner">📡 最新航班動態：${t.flightStatus}</div>`
+          : '';
+
         return `
           <div class="task-card ${isHighlight ? 'highlight' : ''}">
             <div class="card-header">
@@ -701,8 +737,9 @@
             <div class="route-box">
               <div class="time-flight">
                 <span class="big-time">${t.time}</span>
-                ${t.flight ? `<span class="flight-tag">✈️ ${t.flight}</span>` : ''}
+                ${flightLinkHtml}
               </div>
+              ${liveBannerHtml}
               <div class="route-text">${routeTitle}</div>
               <div class="sub-info">
                 <span>📅 ${t.date}</span>
@@ -725,7 +762,6 @@
       }).join('');
     }
 
-    // Render History
     document.getElementById('statTrips').textContent = `${doneTasks.length} 趟`;
     const totalFare = doneTasks.reduce((sum, t) => sum + (Number(t.fare) || 0), 0);
     document.getElementById('statCommission').textContent = `$${Math.round(totalFare * 0.3).toLocaleString()}`;
@@ -769,7 +805,6 @@
     }
   }
 
-  // Modal & Form Logic
   function openAddModal() {
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('fDate').value = today;
@@ -795,9 +830,7 @@
     document.getElementById('typeP2p').classList.toggle('active', type === 'p2p');
     document.getElementById('pickupFieldGroup').style.display = type === 'p2p' ? 'block' : 'none';
     document.getElementById('dropoffLabel').textContent = type === 'pickup' ? '5. 下車目的地' : '5B. 下車目的地';
-    if (type === 'p2p' && formState.terminal) {
-      autoFillAirportDropoff();
-    }
+    if (type === 'p2p' && formState.terminal) autoFillAirportDropoff();
   }
 
   function setFormTerminal(term) {
@@ -805,16 +838,13 @@
     document.getElementById('termT1').classList.toggle('active', term === 'T1');
     document.getElementById('termT2').classList.toggle('active', term === 'T2');
     document.getElementById('termNone').classList.toggle('active', term === '');
-    if (formState.type === 'p2p' && term) {
-      autoFillAirportDropoff();
-    }
+    if (formState.type === 'p2p' && term) autoFillAirportDropoff();
   }
 
   function autoFillAirportDropoff() {
-    const dest = formState.terminal === 'T2'
+    document.getElementById('fDropoff').value = formState.terminal === 'T2'
       ? '桃園國際機場第二航廈出境大廳'
       : '桃園國際機場第一航廈出境大廳';
-    document.getElementById('fDropoff').value = dest;
   }
 
   function fillInput(id, val) {
@@ -824,44 +854,29 @@
   function parseRawText() {
     const raw = document.getElementById('rawPaste').value.trim();
     if (!raw) return;
-
-    // Detect type
     if (raw.includes('送機')) setFormType('p2p');
     else setFormType('pickup');
 
-    // Detect date (MM/DD or M/D)
     const dateMatch = raw.match(/(\d{1,2})[\/\-](\d{1,2})/);
     if (dateMatch) {
       const y = new Date().getFullYear();
-      const m = String(dateMatch[1]).padStart(2, '0');
-      const d = String(dateMatch[2]).padStart(2, '0');
-      document.getElementById('fDate').value = `${y}-${m}-${d}`;
+      document.getElementById('fDate').value = `${y}-${String(dateMatch[1]).padStart(2,'0')}-${String(dateMatch[2]).padStart(2,'0')}`;
     }
-
-    // Detect time (HH:MM)
     const timeMatch = raw.match(/(\d{1,2}:\d{2})/);
     if (timeMatch) {
       const parts = timeMatch[1].split(':');
       document.getElementById('fTime').value = `${parts[0].padStart(2,'0')}:${parts[1]}`;
     }
-
-    // Detect flight (2 letters + 2-4 digits)
     const flightMatch = raw.match(/\b([A-Za-z]{2}\s?\d{2,4})\b/);
     if (flightMatch) {
       document.getElementById('fFlight').value = flightMatch[1].replace(/\s+/g,'').toUpperCase();
     }
-
-    // Detect terminal
     if (/T2|二航|第二航廈/i.test(raw)) setFormTerminal('T2');
     else if (/T1|一航|第一航廈/i.test(raw)) setFormTerminal('T1');
 
-    // Detect orderNo (#7331 or 4 digits at end)
     const orderMatch = raw.match(/#(\d+)|\b(\d{4})\b(?!:)/);
-    if (orderMatch) {
-      document.getElementById('fOrderNo').value = orderMatch[1] || orderMatch[2];
-    }
+    if (orderMatch) document.getElementById('fOrderNo').value = orderMatch[1] || orderMatch[2];
 
-    // Extract remaining text as location hint
     let cleaned = raw
       .replace(/(\d{1,2})[\/\-](\d{1,2})/, '')
       .replace(/(\d{1,2}:\d{2})/, '')
@@ -899,6 +914,7 @@
       pickup, dropoff,
       fare: document.getElementById('fFare').value.trim(),
       note: document.getElementById('fNote').value.trim(),
+      flightStatus: '',
       status: 'active',
       step: 0,
       t1: '', t2: '', t3: '', t4: ''
@@ -911,7 +927,6 @@
     switchTab('active');
   }
 
-  // Storage & Google Sheets Real-time Sync
   function saveLocal() {
     localStorage.setItem('jg_tasks', JSON.stringify(tasks));
   }
@@ -919,6 +934,7 @@
   function openSettings() {
     document.getElementById('gasUrlInput').value = gasUrl;
     setMapApp(mapApp);
+    setFlightSource(flightSource);
     document.getElementById('settingsModal').classList.add('open');
   }
 
@@ -927,9 +943,7 @@
     localStorage.setItem('jg_gas_url', gasUrl);
     updateSyncStatusUI();
     closeModal('settingsModal');
-    if (gasUrl) {
-      flushSyncQueue().then(() => manualPullFromCloud());
-    }
+    if (gasUrl) flushSyncQueue().then(() => manualPullFromCloud());
   }
 
   function updateSyncStatusUI(state) {
@@ -950,7 +964,7 @@
       txt.textContent = '同步中...';
     } else {
       dot.className = 'sync-dot online';
-      txt.textContent = '試算表已連線';
+      txt.textContent = '已連線 (2分自動刷新)';
     }
   }
 
@@ -990,7 +1004,6 @@
       const res = await fetch(gasUrl);
       const cloudTasks = await res.json();
       if (Array.isArray(cloudTasks)) {
-        // Merge cloud tasks while preserving any unsynced local items
         const unsyncedIds = new Set(syncQueue.map(i => i.id));
         const localUnsynced = tasks.filter(t => unsyncedIds.has(t.id));
         const merged = cloudTasks.map(ct => ({
@@ -1005,15 +1018,14 @@
         tasks = merged;
         saveLocal();
         render();
-        if (!silent) alert('✅ 已從 Google 試算表同步最新班表！');
+        if (!silent) alert('✅ 已同步最新班表與航班動態！');
       }
     } catch (e) {
-      if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 部署權限設為「所有人」。');
+      if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 部署權限。');
     }
     updateSyncStatusUI();
   }
 
-  // Reconciliation & Backup
   function copyReconciliation() {
     const doneTasks = tasks.filter(t => t.status === 'done');
     if (doneTasks.length === 0) {
@@ -1045,13 +1057,13 @@
         id: 'SAMPLE_1', date: today, time: '19:10', type: 'pickup',
         orderNo: '7331', flight: 'NX616', terminal: 'T1',
         pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例接機',
-        status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
+        flightStatus: '', status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
       },
       {
         id: 'SAMPLE_2', date: today, time: '20:30', type: 'pickup',
         orderNo: '7331', flight: 'DL69', terminal: 'T2',
         pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例長程接機',
-        status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
+        flightStatus: '', status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
       }
     ];
     saveLocal();
