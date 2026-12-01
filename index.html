@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>京冠派單戰情室</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-active: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b82f6;
+      --orange: #f97316;
+      --green: #10b981;
+      --yellow: #eab308;
+      --purple: #a855f7;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      padding-bottom: 90px;
+    }
+    /* Header */
+    .header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+    }
+    .header-top {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px;
+    }
+    .title-area h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 6px; }
+    .clock-bar { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 8px; }
+    .sync-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: #64748b; }
+    .sync-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .sync-dot.syncing { background: var(--yellow); }
+    .quick-actions { display: flex; gap: 6px; }
+    .btn-icon {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 7px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .btn-primary-sm { background: var(--blue); border-color: var(--blue); color: #fff; }
+    /* Tabs */
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tab-btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      padding: 9px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: #2563eb; border-color: #3b82f6; color: #fff; }
+
+    /* Container */
+    .container { padding: 14px; max-width: 600px; margin: 0 auto; }
+
+    /* Cards */
+    .task-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; margin-bottom: 14px;
+      position: relative; transition: all 0.2s;
+    }
+    .task-card.highlight {
+      border: 2px solid var(--yellow);
+      box-shadow: 0 4px 20px rgba(234, 179, 8, 0.15);
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 10px; gap: 6px;
+    }
+    .badge {
+      padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge-t1 { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-t2 { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+    .badge-p2p { background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4); }
+    .time-diff { font-size: 12px; font-weight: 700; color: var(--yellow); }
+
+    .route-box {
+      background: rgba(15, 23, 42, 0.6); border-radius: 12px; padding: 12px; margin-bottom: 12px;
+    }
+    .time-flight {
+      display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px;
+    }
+    .big-time { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; }
+    .flight-tag { font-size: 15px; font-weight: 700; color: #38bdf8; }
+    .route-text { font-size: 16px; font-weight: 700; line-height: 1.4; color: #f1f5f9; }
+    .sub-info { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* Status & Stepper */
+    .status-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; color: #cbd5e1; margin-bottom: 10px;
+      padding: 6px 10px; background: rgba(255,255,255,0.05); border-radius: 8px;
+    }
+    .main-action-btn {
+      width: 100%; border: none; border-radius: 12px; padding: 16px 14px;
+      font-size: 16px; font-weight: 800; color: #fff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    .main-action-btn:active { transform: scale(0.98); }
+    .btn-step-0 { background: linear-gradient(135deg, #ca8a04, #eab308); color: #0f172a; }
+    .btn-step-1 { background: linear-gradient(135deg, #2563eb, #3b82f6); }
+    .btn-step-2 { background: linear-gradient(135deg, #ea580c, #f97316); }
+    .btn-step-3 { background: linear-gradient(135deg, #059669, #10b981); }
+    .btn-step-done { background: linear-gradient(135deg, #475569, #334155); border: 1px solid #64748b; }
+
+    .card-footer-tools {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .tool-link {
+      background: none; border: none; color: var(--muted); font-size: 12px;
+      padding: 4px 6px; cursor: pointer; text-decoration: underline;
+    }
+
+    /* History & Reconciliation */
+    .summary-box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 14px;
+    }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+    .stat-item { background: var(--bg); padding: 10px; border-radius: 10px; }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 20px; font-weight: 800; color: var(--green); margin-top: 2px; }
+    .history-item {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 10px;
+    }
+    .ts-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--bg); padding: 8px; border-radius: 8px;
+      font-size: 12px; color: #cbd5e1; margin-top: 8px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      z-index: 100; display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #1e293b; width: 100%; max-width: 600px;
+      border-radius: 20px 20px 0 0; padding: 18px;
+      max-height: 90vh; overflow-y: auto; border-top: 1px solid var(--border);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .modal-header h2 { margin: 0; font-size: 18px; }
+    .form-group { margin-bottom: 12px; }
+    .form-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 700; }
+    .form-input, .form-textarea {
+      width: 100%; background: #0f172a; border: 1px solid var(--border);
+      color: #fff; padding: 10px 12px; border-radius: 10px; font-size: 15px;
+    }
+    .seg-group { display: flex; gap: 6px; }
+    .seg-btn {
+      flex: 1; background: #0f172a; border: 1px solid var(--border); color: var(--muted);
+      padding: 9px 6px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      background: #334155; color: #e2e8f0; border: none; padding: 5px 10px;
+      border-radius: 20px; font-size: 12px; cursor: pointer;
+    }
+    .empty-state {
+      text-align: center; padding: 50px 20px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="title-area">
+      <h1>🚕 京冠派單戰情室</h1>
+      <div class="clock-bar">
+        <span id="liveClock">--:--</span>
+        <span>•</span>
+        <span id="mapModeLabel" onclick="toggleMapApp()" style="cursor:pointer; text-decoration:underline;">🗺️ Google Maps</span>
+        <span>•</span>
+        <span><i id="syncDot" class="sync-dot"></i> <span id="syncText">本機模式</span></span>
+      </div>
+    </div>
+    <div class="quick-actions">
+      <button class="btn-icon" onclick="openNav('桃園市龜山區三民路92號')" title="回京冠車行">🏠 回車行</button>
+      <button class="btn-icon" onclick="openSettings()">⚙️</button>
+      <button class="btn-icon btn-primary-sm" onclick="openAddModal()">＋ 新增</button>
+    </div>
+  </div>
+  <div class="tabs">
+    <button id="tabActive" class="tab-btn active" onclick="switchTab('active')">🔥 待執行任務 (<span id="activeCount">0</span>)</button>
+    <button id="tabHistory" class="tab-btn" onclick="switchTab('history')">📋 歷史 / 對帳 (<span id="historyCount">0</span>)</button>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Active Tasks View -->
+  <div id="viewActive"></div>
+
+  <!-- History & Reconciliation View -->
+  <div id="viewHistory" style="display:none;">
+    <div class="summary-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>💰 12/10 發薪對帳統計（已完成）</strong>
+        <button class="btn-icon btn-primary-sm" onclick="copyReconciliation()">📋 複製明細貼 LINE</button>
+      </div>
+      <div class="summary-grid">
+        <div class="stat-item">
+          <div class="stat-label">累積完成趟數</div>
+          <div class="stat-val" id="statTrips">0 趟</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">已填車資預估 30%</div>
+          <div class="stat-val" id="statCommission">$0</div>
+        </div>
+      </div>
+      <div style="font-size:12px; color:var(--muted);">
+        ※ 點擊下方紀錄的時間點可手動微調分鐘數；核對無誤後可匯出備份。
+      </div>
+    </div>
+    <div id="historyList"></div>
+  </div>
+</div>
+
+<!-- Add Task Modal -->
+<div id="addModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>➕ 新增派單任務</h2>
+      <button class="btn-icon" onclick="closeModal('addModal')">✕</button>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">⚡ 快速貼上派單文字自動解析（選填）</label>
+      <textarea id="rawPaste" class="form-textarea" rows="2" placeholder="貼上文字，例如：12/2 19:10 NX616 T1 桃園福容大飯店 #7331"></textarea>
+      <button class="btn-icon" style="width:100%; justify-content:center; margin-top:6px; background:#334155;" onclick="parseRawText()">⚡ 解析並帶入下方欄位</button>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">1. 任務類型</label>
+      <div class="seg-group">
+        <button type="button" class="seg-btn active" id="typePickup" onclick="setFormType('pickup')">🛬 機場接機</button>
+        <button type="button" class="seg-btn" id="typeP2p" onclick="setFormType('p2p')">🚗 送機 / 點對點</button>
+      </div>
+    </div>
+
+    <div class="form-group" style="display:grid; grid-template-columns: 1.2fr 1fr; gap:8px;">
+      <div>
+        <label class="form-label">2. 日期</label>
+        <input type="date" id="fDate" class="form-input" />
+      </div>
+      <div>
+        <label class="form-label">時間（決定時間軸排序）</label>
+        <input type="time" id="fTime" class="form-input" value="19:10" />
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">3. 航廈選擇</label>
+      <div class="seg-group">
+        <button type="button" class="seg-btn active" id="termT1" onclick="setFormTerminal('T1')">🟦 第一航廈 T1</button>
+        <button type="button" class="seg-btn" id="termT2" onclick="setFormTerminal('T2')">🟧 第二航廈 T2</button>
+        <button type="button" class="seg-btn" id="termNone" onclick="setFormTerminal('')">無 / 一般</button>
+      </div>
+    </div>
+
+    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+      <div>
+        <label class="form-label">4. 航班編號（選填）</label>
+        <input type="text" id="fFlight" class="form-input" placeholder="例：NX616" />
+      </div>
+      <div>
+        <label class="form-label">派單 / 車號（選填）</label>
+        <input type="text" id="fOrderNo" class="form-input" placeholder="例：7331" />
+      </div>
+    </div>
+
+    <div class="form-group" id="pickupFieldGroup" style="display:none;">
+      <label class="form-label">5A. 上車地點（點對點 / 送機）</label>
+      <input type="text" id="fPickup" class="form-input" placeholder="輸入上車飯店或地址" />
+      <div class="chip-group">
+        <button type="button" class="chip" onclick="fillInput('fPickup','桃園福容大飯店')">桃園福容</button>
+        <button type="button" class="chip" onclick="fillInput('fPickup','尊爵大飯店')">尊爵大飯店</button>
+        <button type="button" class="chip" onclick="fillInput('fPickup','古華花園飯店')">古華花園</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" id="dropoffLabel">5. 下車目的地</label>
+      <input type="text" id="fDropoff" class="form-input" placeholder="輸入飯店或目的地" />
+      <div class="chip-group" id="dropoffChips">
+        <button type="button" class="chip" onclick="fillInput('fDropoff','桃園福容大飯店')">桃園福容</button>
+        <button type="button" class="chip" onclick="fillInput('fDropoff','尊爵大飯店')">尊爵大飯店</button>
+        <button type="button" class="chip" onclick="fillInput('fDropoff','古華花園飯店')">古華花園</button>
+        <button type="button" class="chip" onclick="fillInput('fDropoff','台北車站')">台北車站</button>
+      </div>
+    </div>
+
+    <div class="form-group" style="display:grid; grid-template-columns: 1fr 1.5fr; gap:8px;">
+      <div>
+        <label class="form-label">6. 單趟車資（選填）</label>
+        <input type="number" id="fFare" class="form-input" placeholder="例：1000" />
+      </div>
+      <div>
+        <label class="form-label">備註（客姓/舉牌）</label>
+        <input type="text" id="fNote" class="form-input" placeholder="例：王先生 舉牌" />
+      </div>
+    </div>
+
+    <button class="main-action-btn btn-step-1" onclick="saveNewTask()">✅ 確認加入時間軸</button>
+  </div>
+</div>
+
+<!-- Settings / Sync Modal -->
+<div id="settingsModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>⚙️ 雲端同步與系統設定</h2>
+      <button class="btn-icon" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Google Apps Script 網頁應用程式網址（實時同步用）</label>
+      <input type="url" id="gasUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/..../exec" />
+      <div style="font-size:12px; color:var(--muted); margin-top:6px; line-height:1.5;">
+        貼上部署後的網址，手機按按鈕與電腦編輯試算表將自動雙向同步；留空則以手機本機模式運作。
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; margin-bottom:14px;">
+      <button class="btn-icon btn-primary-sm" style="flex:1; justify-content:center;" onclick="saveSettings()">💾 儲存並立即同步</button>
+      <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud()">🔄 從試算表拉取最新</button>
+    </div>
+    <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
+      <label class="form-label">導航 App 預設偏好</label>
+      <div class="seg-group">
+        <button type="button" class="seg-btn" id="navGoogle" onclick="setMapApp('google')">Google Maps</button>
+        <button type="button" class="seg-btn" id="navApple" onclick="setMapApp('apple')">Apple 地圖</button>
+      </div>
+    </div>
+    <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
+      <label class="form-label">資料備份 / 範例測試</label>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-icon" style="flex:1; justify-content:center;" onclick="exportBackup()">📤 複製 JSON 備份碼</button>
+        <button class="btn-icon" style="flex:1; justify-content:center;" onclick="loadSampleData()">🧪 載入測試車趟</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // State
+  let tasks = JSON.parse(localStorage.getItem('jg_tasks') || '[]');
+  let syncQueue = JSON.parse(localStorage.getItem('jg_sync_queue') || '[]');
+  let gasUrl = localStorage.getItem('jg_gas_url') || '';
+  let mapApp = localStorage.getItem('jg_map_app') || 'google';
+  let currentTab = 'active';
+  let formState = { type: 'pickup', terminal: 'T1' };
+
+  const DAYUAN_DEST = '25.0605,121.2015'; // 大園交流道中正東路待命點
+
+  // Init
+  window.addEventListener('DOMContentLoaded', () => {
+    updateClock();
+    setInterval(updateClock, 15000);
+    updateMapLabel();
+    updateSyncStatusUI();
+
+    // Check URL params (for iOS Shortcuts integration)
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('time') && (params.has('dest') || params.has('dropoff'))) {
+      const todayStr = new Date().toISOString().split('T')[0];
+      const newTask = {
+        id: 'T_' + Date.now(),
+        date: params.get('date') || todayStr,
+        time: params.get('time'),
+        type: params.get('type') || 'pickup',
+        orderNo: params.get('orderNo') || '',
+        flight: (params.get('flight') || '').toUpperCase(),
+        terminal: (params.get('terminal') || 'T1').toUpperCase(),
+        pickup: params.get('pickup') || '',
+        dropoff: params.get('dest') || params.get('dropoff') || '',
+        fare: params.get('fare') || '',
+        note: params.get('note') || '',
+        status: 'active',
+        step: 0,
+        t1: '', t2: '', t3: '', t4: ''
+      };
+      tasks.push(newTask);
+      saveLocal();
+      pushToCloud(newTask);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    if (tasks.length === 0 && !gasUrl) {
+      loadSampleData(true);
+    }
+    render();
+    if (gasUrl) {
+      flushSyncQueue().then(() => manualPullFromCloud(true));
+    }
+  });
+
+  window.addEventListener('online', () => {
+    updateSyncStatusUI();
+    flushSyncQueue();
+  });
+  window.addEventListener('offline', updateSyncStatusUI);
+
+  function updateClock() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    document.getElementById('liveClock').textContent =
+      `${now.getMonth()+1}/${now.getDate()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    render();
+  }
+
+  function getNowHHMM() {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  }
+
+  // Navigation Helper
+  function openNav(destination) {
+    if (!destination) return;
+    const encoded = encodeURIComponent(destination);
+    let url = '';
+    if (mapApp === 'apple') {
+      url = `http://maps.apple.com/?daddr=${encoded}&dirflg=d`;
+    } else {
+      url = `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
+    }
+    window.open(url, '_blank');
+  }
+
+  function toggleMapApp() {
+    mapApp = mapApp === 'google' ? 'apple' : 'google';
+    localStorage.setItem('jg_map_app', mapApp);
+    updateMapLabel();
+  }
+
+  function setMapApp(app) {
+    mapApp = app;
+    localStorage.setItem('jg_map_app', mapApp);
+    updateMapLabel();
+    document.getElementById('navGoogle').classList.toggle('active', app === 'google');
+    document.getElementById('navApple').classList.toggle('active', app === 'apple');
+  }
+
+  function updateMapLabel() {
+    document.getElementById('mapModeLabel').textContent =
+      mapApp === 'google' ? '🗺️ Google Maps' : '🍎 Apple 地圖';
+  }
+
+  // Tabs
+  function switchTab(tab) {
+    currentTab = tab;
+    document.getElementById('tabActive').classList.toggle('active', tab === 'active');
+    document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+    document.getElementById('viewActive').style.display = tab === 'active' ? 'block' : 'none';
+    document.getElementById('viewHistory').style.display = tab === 'history' ? 'block' : 'none';
+    render();
+  }
+
+  // Core Stepper & Timestamps Logic
+  function advanceStep(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+    const nowStr = getNowHHMM();
+
+    if (task.type === 'pickup') {
+      // 接機 5 階段推進：
+      // 0: 初始 -> 按下導航大園待命 (step 變成 1)
+      // 1: 待命中 -> 按下第1通電話：飛機落地 (記錄 t1, step 變成 2)
+      // 2: 已落地 -> 按下第2通電話：接到人 ➔ 導航進T1/T2接機區 (記錄 t2, step 變成 3)
+      // 3: 進場接人 -> 按下乘客已上車 ➔ 導航至目的地 (記錄 t3, step 變成 4)
+      // 4: 載客中 -> 按下客人下車完工歸檔 (記錄 t4, status 變成 done)
+      if (task.step === 0) {
+        task.step = 1;
+        openNav(DAYUAN_DEST);
+      } else if (task.step === 1) {
+        task.t1 = nowStr;
+        task.step = 2;
+      } else if (task.step === 2) {
+        task.t2 = nowStr;
+        task.step = 3;
+        const termDest = task.terminal === 'T2'
+          ? '桃園國際機場第二航廈入境接機區'
+          : '桃園國際機場第一航廈入境接機區';
+        openNav(termDest);
+      } else if (task.step === 3) {
+        task.t3 = nowStr;
+        task.step = 4;
+        openNav(task.dropoff);
+      } else if (task.step >= 4) {
+        task.t4 = nowStr;
+        task.status = 'done';
+      }
+    } else {
+      // 點對點 / 送機 4 階段推進：
+      // 0: 初始 -> 出發前往上車點 (記錄 t1, 導航上車點, step 變成 1)
+      // 1: 前往接人中 -> 已抵達上車點 (記錄 t2, step 變成 2)
+      // 2: 已抵達門口 -> 乘客已上車 ➔ 導航目的地 (記錄 t3, 導航下車點, step 變成 3)
+      // 3: 前往目的地 -> 已送達歸檔 (記錄 t4, status 變成 done)
+      if (task.step === 0) {
+        task.t1 = nowStr;
+        task.step = 1;
+        openNav(task.pickup);
+      } else if (task.step === 1) {
+        task.t2 = nowStr;
+        task.step = 2;
+      } else if (task.step === 2) {
+        task.t3 = nowStr;
+        task.step = 3;
+        openNav(task.dropoff);
+      } else if (task.step >= 3) {
+        task.t4 = nowStr;
+        task.status = 'done';
+      }
+    }
+
+    saveLocal();
+    pushToCloud(task);
+    render();
+  }
+
+  function stepBack(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task || task.step <= 0) return;
+    task.step -= 1;
+    saveLocal();
+    pushToCloud(task);
+    render();
+  }
+
+  function reopenCurrentNav(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+    if (task.type === 'pickup') {
+      if (task.step <= 2) openNav(DAYUAN_DEST);
+      else if (task.step === 3) {
+        openNav(task.terminal === 'T2' ? '桃園國際機場第二航廈入境接機區' : '桃園國際機場第一航廈入境接機區');
+      } else openNav(task.dropoff);
+    } else {
+      if (task.step <= 2) openNav(task.pickup);
+      else openNav(task.dropoff);
+    }
+  }
+
+  function restoreTask(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+    task.status = 'active';
+    if (task.step > 0) task.step -= 1;
+    saveLocal();
+    pushToCloud(task);
+    render();
+  }
+
+  function deleteTask(id) {
+    if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+    const task = tasks.find(t => t.id === id);
+    tasks = tasks.filter(t => t.id !== id);
+    saveLocal();
+    if (task) pushToCloud({ ...task, action: 'delete' });
+    render();
+  }
+
+  function editTimestamp(id, field) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+    const labels = {
+      t1: task.type === 'pickup' ? '機待通知落地時間' : '出發接人時間',
+      t2: task.type === 'pickup' ? '通知接到人時間' : '抵達上車點時間',
+      t3: '客人上車時間',
+      t4: '客人下車時間'
+    };
+    const val = prompt(`修改「${labels[field]}」（格式 HH:MM）：`, task[field] || getNowHHMM());
+    if (val !== null) {
+      task[field] = val.trim();
+      saveLocal();
+      pushToCloud(task);
+      render();
+    }
+  }
+
+  // Render
+  function render() {
+    const activeTasks = tasks
+      .filter(t => t.status !== 'done')
+      .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+    const doneTasks = tasks
+      .filter(t => t.status === 'done')
+      .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+
+    document.getElementById('activeCount').textContent = activeTasks.length;
+    document.getElementById('historyCount').textContent = doneTasks.length;
+
+    // Render Active
+    const activeEl = document.getElementById('viewActive');
+    if (activeTasks.length === 0) {
+      activeEl.innerHTML = `
+        <div class="empty-state">
+          <div style="font-size:40px; margin-bottom:10px;">🎉</div>
+          <div style="font-size:16px; font-weight:700; color:#f8fafc;">目前沒有待執行的車趟</div>
+          <div style="font-size:13px; margin-top:6px;">點擊右上角「＋ 新增」建立下一趟行程</div>
+        </div>`;
+    } else {
+      const now = new Date();
+      activeEl.innerHTML = activeTasks.map((t, idx) => {
+        const targetTime = new Date(`${t.date}T${t.time}:00`);
+        const diffMins = Math.round((targetTime - now) / 60000);
+        let diffLabel = '';
+        let isHighlight = idx === 0;
+
+        if (!isNaN(diffMins)) {
+          if (diffMins > 1440) diffLabel = `${t.date.slice(5)} 預約`;
+          else if (diffMins > 60) diffLabel = `⏳ 還有 ${Math.floor(diffMins/60)}h ${diffMins%60}m`;
+          else if (diffMins > 0) diffLabel = `🔥 還有 ${diffMins} 分鐘`;
+          else if (diffMins >= -45) diffLabel = `🔥 進行中（已過 ${Math.abs(diffMins)} 分）`;
+          else diffLabel = `⚠️ 已逾表定 ${Math.abs(diffMins)} 分`;
+        }
+
+        let badgeHtml = '';
+        if (t.type === 'pickup') {
+          badgeHtml = t.terminal === 'T2'
+            ? `<span class="badge badge-t2">🟧 接機 T2</span>`
+            : `<span class="badge badge-t1">🟦 接機 T1</span>`;
+        } else {
+          badgeHtml = `<span class="badge badge-p2p">🚗 點對點 ${t.terminal ? '• ' + t.terminal : ''}</span>`;
+        }
+
+        const routeTitle = t.type === 'pickup'
+          ? `桃園機場 ${t.terminal || 'T1'} ➔ ${t.dropoff}`
+          : `${t.pickup} ➔ ${t.dropoff}`;
+
+        // Stepper status & main button
+        let statusText = '';
+        let btnText = '';
+        let btnClass = 'btn-step-0';
+
+        if (t.type === 'pickup') {
+          if (t.step === 0) {
+            statusText = '🟡 尚未出發（準備前往大園待命）';
+            btnText = '🟡 導航：前往大園交流道待命';
+            btnClass = 'btn-step-0';
+          } else if (t.step === 1) {
+            statusText = '🟡 大園交流道待命中（等待第 1 通電話）';
+            btnText = '📞 第 1 通電話：飛機已落地（記錄時間）';
+            btnClass = 'btn-step-1';
+          } else if (t.step === 2) {
+            statusText = `✈️ 飛機已落地 (${t.t1}) • 等待接待第 2 通電話`;
+            btnText = `📞 第 2 通電話：接待已接到人 ➔ 導航進 ${t.terminal || 'T1'}`;
+            btnClass = 'btn-step-2';
+          } else if (t.step === 3) {
+            statusText = `📍 ${t.t2} 已進場往接機區（落地 ${t.t1}）`;
+            btnText = `🧳 乘客已上車 ➔ 導航前往「${t.dropoff}」`;
+            btnClass = 'btn-step-3';
+          } else {
+            statusText = `🚘 載客前往目的地中（${t.t3} 上車）`;
+            btnText = `✅ 客人已下車（完工歸檔）`;
+            btnClass = 'btn-step-done';
+          }
+        } else {
+          if (t.step === 0) {
+            statusText = '🚗 準備出發前往上車點';
+            btnText = `🚗 出發前往接人 ➔ 導航「${t.pickup}」`;
+            btnClass = 'btn-step-1';
+          } else if (t.step === 1) {
+            statusText = `🚘 前往上車點途中（${t.t1} 出發）`;
+            btnText = '📍 我已抵達上車點（記錄時間）';
+            btnClass = 'btn-step-2';
+          } else if (t.step === 2) {
+            statusText = `📍 ${t.t2} 已抵達門口等待客人`;
+            btnText = `🧳 乘客已上車 ➔ 導航「${t.dropoff}」`;
+            btnClass = 'btn-step-3';
+          } else {
+            statusText = `🚘 載客前往目的地中（${t.t3} 上車）`;
+            btnText = `✅ 客人已下車（完工歸檔）`;
+            btnClass = 'btn-step-done';
+          }
+        }
+
+        return `
+          <div class="task-card ${isHighlight ? 'highlight' : ''}">
+            <div class="card-header">
+              <div>${badgeHtml} ${t.orderNo ? `<span style="font-size:12px; color:var(--muted); margin-left:4px;">#${t.orderNo}</span>` : ''}</div>
+              <div class="time-diff">${diffLabel}</div>
+            </div>
+            <div class="route-box">
+              <div class="time-flight">
+                <span class="big-time">${t.time}</span>
+                ${t.flight ? `<span class="flight-tag">✈️ ${t.flight}</span>` : ''}
+              </div>
+              <div class="route-text">${routeTitle}</div>
+              <div class="sub-info">
+                <span>📅 ${t.date}</span>
+                ${t.fare ? `<span>💰 $${t.fare}</span>` : ''}
+                ${t.note ? `<span>📝 ${t.note}</span>` : ''}
+              </div>
+            </div>
+            <div class="status-bar">
+              <span>${statusText}</span>
+            </div>
+            <button class="main-action-btn ${btnClass}" onclick="advanceStep('${t.id}')">${btnText}</button>
+            <div class="card-footer-tools">
+              <div>
+                ${t.step > 0 ? `<button class="tool-link" onclick="stepBack('${t.id}')">↩️ 退回上一步</button>` : ''}
+                <button class="tool-link" onclick="reopenCurrentNav('${t.id}')">🗺️ 重開當前導航</button>
+              </div>
+              <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // Render History
+    document.getElementById('statTrips').textContent = `${doneTasks.length} 趟`;
+    const totalFare = doneTasks.reduce((sum, t) => sum + (Number(t.fare) || 0), 0);
+    document.getElementById('statCommission').textContent = `$${Math.round(totalFare * 0.3).toLocaleString()}`;
+
+    const historyEl = document.getElementById('historyList');
+    if (doneTasks.length === 0) {
+      historyEl.innerHTML = `<div class="empty-state">尚無已完成的車趟紀錄</div>`;
+    } else {
+      historyEl.innerHTML = doneTasks.map(t => {
+        const isPickup = t.type === 'pickup';
+        const routeTitle = isPickup
+          ? `桃園機場 ${t.terminal || 'T1'} ➔ ${t.dropoff}`
+          : `${t.pickup} ➔ ${t.dropoff}`;
+        return `
+          <div class="history-item">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:14px;">📅 ${t.date} ${t.time} ${t.flight ? `• ✈️ ${t.flight}` : ''} ${t.orderNo ? `#${t.orderNo}` : ''}</strong>
+              ${t.fare ? `<span style="color:var(--green); font-weight:700;">$${t.fare}</span>` : ''}
+            </div>
+            <div style="font-size:15px; font-weight:700; margin-top:4px;">${routeTitle}</div>
+            <div class="ts-grid">
+              <div onclick="editTimestamp('${t.id}','t1')" style="cursor:pointer;">
+                ${isPickup ? '📞 通知落地' : '🚗 出發接人'}：<strong>${t.t1 || '--:--'}</strong> ✎
+              </div>
+              <div onclick="editTimestamp('${t.id}','t2')" style="cursor:pointer;">
+                ${isPickup ? '📞 接到人進場' : '📍 抵達上車點'}：<strong>${t.t2 || '--:--'}</strong> ✎
+              </div>
+              <div onclick="editTimestamp('${t.id}','t3')" style="cursor:pointer;">
+                🧳 客人上車：<strong>${t.t3 || '--:--'}</strong> ✎
+              </div>
+              <div onclick="editTimestamp('${t.id}','t4')" style="cursor:pointer;">
+                ✅ 客人下車：<strong>${t.t4 || '--:--'}</strong> ✎
+              </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-top:8px;">
+              <button class="tool-link" onclick="restoreTask('${t.id}')">↩️ 誤按復原回待執行</button>
+              <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除紀錄</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  // Modal & Form Logic
+  function openAddModal() {
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('fDate').value = today;
+    document.getElementById('rawPaste').value = '';
+    document.getElementById('fFlight').value = '';
+    document.getElementById('fOrderNo').value = '';
+    document.getElementById('fPickup').value = '';
+    document.getElementById('fDropoff').value = '';
+    document.getElementById('fFare').value = '';
+    document.getElementById('fNote').value = '';
+    setFormType('pickup');
+    setFormTerminal('T1');
+    document.getElementById('addModal').classList.add('open');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  function setFormType(type) {
+    formState.type = type;
+    document.getElementById('typePickup').classList.toggle('active', type === 'pickup');
+    document.getElementById('typeP2p').classList.toggle('active', type === 'p2p');
+    document.getElementById('pickupFieldGroup').style.display = type === 'p2p' ? 'block' : 'none';
+    document.getElementById('dropoffLabel').textContent = type === 'pickup' ? '5. 下車目的地' : '5B. 下車目的地';
+    if (type === 'p2p' && formState.terminal) {
+      autoFillAirportDropoff();
+    }
+  }
+
+  function setFormTerminal(term) {
+    formState.terminal = term;
+    document.getElementById('termT1').classList.toggle('active', term === 'T1');
+    document.getElementById('termT2').classList.toggle('active', term === 'T2');
+    document.getElementById('termNone').classList.toggle('active', term === '');
+    if (formState.type === 'p2p' && term) {
+      autoFillAirportDropoff();
+    }
+  }
+
+  function autoFillAirportDropoff() {
+    const dest = formState.terminal === 'T2'
+      ? '桃園國際機場第二航廈出境大廳'
+      : '桃園國際機場第一航廈出境大廳';
+    document.getElementById('fDropoff').value = dest;
+  }
+
+  function fillInput(id, val) {
+    document.getElementById(id).value = val;
+  }
+
+  function parseRawText() {
+    const raw = document.getElementById('rawPaste').value.trim();
+    if (!raw) return;
+
+    // Detect type
+    if (raw.includes('送機')) setFormType('p2p');
+    else setFormType('pickup');
+
+    // Detect date (MM/DD or M/D)
+    const dateMatch = raw.match(/(\d{1,2})[\/\-](\d{1,2})/);
+    if (dateMatch) {
+      const y = new Date().getFullYear();
+      const m = String(dateMatch[1]).padStart(2, '0');
+      const d = String(dateMatch[2]).padStart(2, '0');
+      document.getElementById('fDate').value = `${y}-${m}-${d}`;
+    }
+
+    // Detect time (HH:MM)
+    const timeMatch = raw.match(/(\d{1,2}:\d{2})/);
+    if (timeMatch) {
+      const parts = timeMatch[1].split(':');
+      document.getElementById('fTime').value = `${parts[0].padStart(2,'0')}:${parts[1]}`;
+    }
+
+    // Detect flight (2 letters + 2-4 digits)
+    const flightMatch = raw.match(/\b([A-Za-z]{2}\s?\d{2,4})\b/);
+    if (flightMatch) {
+      document.getElementById('fFlight').value = flightMatch[1].replace(/\s+/g,'').toUpperCase();
+    }
+
+    // Detect terminal
+    if (/T2|二航|第二航廈/i.test(raw)) setFormTerminal('T2');
+    else if (/T1|一航|第一航廈/i.test(raw)) setFormTerminal('T1');
+
+    // Detect orderNo (#7331 or 4 digits at end)
+    const orderMatch = raw.match(/#(\d+)|\b(\d{4})\b(?!:)/);
+    if (orderMatch) {
+      document.getElementById('fOrderNo').value = orderMatch[1] || orderMatch[2];
+    }
+
+    // Extract remaining text as location hint
+    let cleaned = raw
+      .replace(/(\d{1,2})[\/\-](\d{1,2})/, '')
+      .replace(/(\d{1,2}:\d{2})/, '')
+      .replace(/\b([A-Za-z]{2}\s?\d{2,4})\b/, '')
+      .replace(/T1|T2|第一航廈|第二航廈|一航|二航|接機|送機|#\d+/gi, '')
+      .trim();
+    if (cleaned) {
+      if (formState.type === 'pickup') document.getElementById('fDropoff').value = cleaned;
+      else document.getElementById('fPickup').value = cleaned;
+    }
+  }
+
+  function saveNewTask() {
+    const date = document.getElementById('fDate').value;
+    const time = document.getElementById('fTime').value;
+    const pickup = document.getElementById('fPickup').value.trim();
+    const dropoff = document.getElementById('fDropoff').value.trim();
+
+    if (!date || !time || !dropoff) {
+      alert('請填寫日期、時間與下車目的地！');
+      return;
+    }
+    if (formState.type === 'p2p' && !pickup) {
+      alert('點對點／送機模式請填寫上車地點！');
+      return;
+    }
+
+    const newTask = {
+      id: 'T_' + Date.now(),
+      date, time,
+      type: formState.type,
+      orderNo: document.getElementById('fOrderNo').value.trim(),
+      flight: document.getElementById('fFlight').value.trim().toUpperCase(),
+      terminal: formState.terminal,
+      pickup, dropoff,
+      fare: document.getElementById('fFare').value.trim(),
+      note: document.getElementById('fNote').value.trim(),
+      status: 'active',
+      step: 0,
+      t1: '', t2: '', t3: '', t4: ''
+    };
+
+    tasks.push(newTask);
+    saveLocal();
+    pushToCloud(newTask);
+    closeModal('addModal');
+    switchTab('active');
+  }
+
+  // Storage & Google Sheets Real-time Sync
+  function saveLocal() {
+    localStorage.setItem('jg_tasks', JSON.stringify(tasks));
+  }
+
+  function openSettings() {
+    document.getElementById('gasUrlInput').value = gasUrl;
+    setMapApp(mapApp);
+    document.getElementById('settingsModal').classList.add('open');
+  }
+
+  function saveSettings() {
+    gasUrl = document.getElementById('gasUrlInput').value.trim();
+    localStorage.setItem('jg_gas_url', gasUrl);
+    updateSyncStatusUI();
+    closeModal('settingsModal');
+    if (gasUrl) {
+      flushSyncQueue().then(() => manualPullFromCloud());
+    }
+  }
+
+  function updateSyncStatusUI(state) {
+    const dot = document.getElementById('syncDot');
+    const txt = document.getElementById('syncText');
+    if (!gasUrl) {
+      dot.className = 'sync-dot';
+      txt.textContent = '本機模式';
+      return;
+    }
+    if (!navigator.onLine) {
+      dot.className = 'sync-dot';
+      txt.textContent = `離線待補傳 (${syncQueue.length})`;
+      return;
+    }
+    if (state === 'syncing') {
+      dot.className = 'sync-dot syncing';
+      txt.textContent = '同步中...';
+    } else {
+      dot.className = 'sync-dot online';
+      txt.textContent = '試算表已連線';
+    }
+  }
+
+  async function pushToCloud(taskObj) {
+    if (!gasUrl) return;
+    syncQueue = syncQueue.filter(item => item.id !== taskObj.id);
+    syncQueue.push(taskObj);
+    localStorage.setItem('jg_sync_queue', JSON.stringify(syncQueue));
+    await flushSyncQueue();
+  }
+
+  async function flushSyncQueue() {
+    if (!gasUrl || !navigator.onLine || syncQueue.length === 0) return;
+    updateSyncStatusUI('syncing');
+    const remaining = [];
+    for (const item of syncQueue) {
+      try {
+        await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item)
+        });
+      } catch (e) {
+        remaining.push(item);
+      }
+    }
+    syncQueue = remaining;
+    localStorage.setItem('jg_sync_queue', JSON.stringify(syncQueue));
+    updateSyncStatusUI();
+  }
+
+  async function manualPullFromCloud(silent = false) {
+    if (!gasUrl) return;
+    updateSyncStatusUI('syncing');
+    try {
+      const res = await fetch(gasUrl);
+      const cloudTasks = await res.json();
+      if (Array.isArray(cloudTasks)) {
+        // Merge cloud tasks while preserving any unsynced local items
+        const unsyncedIds = new Set(syncQueue.map(i => i.id));
+        const localUnsynced = tasks.filter(t => unsyncedIds.has(t.id));
+        const merged = cloudTasks.map(ct => ({
+          ...ct,
+          step: Number(ct.step) || 0
+        }));
+        localUnsynced.forEach(lu => {
+          const idx = merged.findIndex(m => m.id === lu.id);
+          if (idx >= 0) merged[idx] = lu;
+          else merged.push(lu);
+        });
+        tasks = merged;
+        saveLocal();
+        render();
+        if (!silent) alert('✅ 已從 Google 試算表同步最新班表！');
+      }
+    } catch (e) {
+      if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 部署權限設為「所有人」。');
+    }
+    updateSyncStatusUI();
+  }
+
+  // Reconciliation & Backup
+  function copyReconciliation() {
+    const doneTasks = tasks.filter(t => t.status === 'done');
+    if (doneTasks.length === 0) {
+      alert('目前沒有已完成的車趟可複製！');
+      return;
+    }
+    const lines = doneTasks.map((t, i) => {
+      const route = t.type === 'pickup' ? `桃機${t.terminal}➔${t.dropoff}` : `${t.pickup}➔${t.dropoff}`;
+      const ts = t.type === 'pickup'
+        ? `落地:${t.t1||'-'} 接到:${t.t2||'-'} 上車:${t.t3||'-'} 下車:${t.t4||'-'}`
+        : `出發:${t.t1||'-'} 到點:${t.t2||'-'} 上車:${t.t3||'-'} 下車:${t.t4||'-'}`;
+      return `${i+1}. ${t.date} ${t.time} ${t.flight||''} ${route} ${t.orderNo ? '#'+t.orderNo : ''} (${ts})`;
+    });
+    const text = `【京冠接送對帳明細】（共 ${doneTasks.length} 趟）\n` + lines.join('\n');
+    navigator.clipboard.writeText(text).then(() => alert('📋 已複製完整對帳明細，可直接貼到 LINE！'));
+  }
+
+  function exportBackup() {
+    navigator.clipboard.writeText(JSON.stringify(tasks)).then(() => {
+      alert('📤 已複製 JSON 備份資料到剪貼簿！');
+    });
+  }
+
+  function loadSampleData(silent = false) {
+    if (!silent && !confirm('要載入 2 筆範例車趟測試介面嗎？')) return;
+    const today = new Date().toISOString().split('T')[0];
+    tasks = [
+      {
+        id: 'SAMPLE_1', date: today, time: '19:10', type: 'pickup',
+        orderNo: '7331', flight: 'NX616', terminal: 'T1',
+        pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例接機',
+        status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
+      },
+      {
+        id: 'SAMPLE_2', date: today, time: '20:30', type: 'pickup',
+        orderNo: '7331', flight: 'DL69', terminal: 'T2',
+        pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例長程接機',
+        status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
+      }
+    ];
+    saveLocal();
+    render();
+  }
+</script>
+</body>
+</html>
