@@ -135,6 +135,7 @@
     .card-footer-tools {
       display: flex; justify-content: space-between; align-items: center;
       margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);
+      flex-wrap: wrap; gap: 4px;
     }
     .tool-link {
       background: none; border: none; color: var(--muted); font-size: 12px;
@@ -254,22 +255,22 @@
         </div>
       </div>
       <div style="font-size:12px; color:var(--muted);">
-        ※ 點擊下方紀錄的時間點可手動微調分鐘數；核對無誤後可匯出備份。
+        ※ 點擊時間點可微調分鐘數，或點「✏️ 編輯」修改地點、車資與備註。
       </div>
     </div>
     <div id="historyList"></div>
   </div>
 </div>
 
-<!-- Add Task Modal -->
+<!-- Add / Edit Task Modal -->
 <div id="addModal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
-      <h2>➕ 新增派單任務</h2>
+      <h2 id="modalTitle">➕ 新增派單任務</h2>
       <button class="btn-icon" onclick="closeModal('addModal')">✕</button>
     </div>
 
-    <div class="form-group">
+    <div class="form-group" id="rawPasteGroup">
       <label class="form-label">⚡ 快速貼上派單文字自動解析（選填）</label>
       <textarea id="rawPaste" class="form-textarea" rows="2" placeholder="貼上文字或拍照辨識字，例如：12/1 20:30 DL 069 T2 新北市新店區央北一路16號3樓 0966-024-701 RAM-7327"></textarea>
       <button class="btn-icon" style="width:100%; justify-content:center; margin-top:6px; background:#334155;" onclick="parseRawText()">⚡ 解析並帶入下方欄位</button>
@@ -337,7 +338,7 @@
       </div>
     </div>
 
-    <button class="main-action-btn btn-step-1" onclick="saveNewTask()">✅ 確認加入時間軸</button>
+    <button class="main-action-btn btn-step-1" id="modalSubmitBtn" onclick="saveTaskForm()">✅ 確認加入時間軸</button>
   </div>
 </div>
 
@@ -401,10 +402,10 @@
   let flightSource = localStorage.getItem('jg_flight_src') || 'google';
   let currentTab = 'active';
   let formState = { type: 'pickup', terminal: 'T1' };
+  let editingTaskId = null; // 記錄目前正在編輯的任務 ID，null 代表新增模式
 
   const DAYUAN_DEST = '25.0605,121.2015';
 
-  // 清理地址字串（移除開頭誤加的「到 / 前往 / 送至」等字眼，避免 Google Maps 模糊匹配成整個社區）
   function cleanAddress(addr) {
     return String(addr || '')
       .replace(/^(到|前往|送至|送往|去)\s*/g, '')
@@ -573,7 +574,6 @@
     return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   }
 
-  // 直接搜尋純航班號（不加「航班動態」），讓 Google 直接顯示原生航班卡片
   function getFlightTrackerUrl(flightCode) {
     const clean = (flightCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!clean) return '#';
@@ -591,7 +591,6 @@
     render();
   }
 
-  // 精準導航函式：清除開頭贅字並直接傳送完整輸入地址
   function openNav(destination) {
     const exactDest = cleanAddress(destination);
     if (!exactDest) return;
@@ -869,9 +868,12 @@
             <div class="card-footer-tools">
               <div>
                 ${t.step > 0 ? `<button class="tool-link" onclick="stepBack('${t.id}')">↩️ 退回上一步</button>` : ''}
-                <button class="tool-link" onclick="reopenCurrentNav('${t.id}')">🗺️ 重開當前導航</button>
+                <button class="tool-link" onclick="reopenCurrentNav('${t.id}')">🗺️ 重開導航</button>
               </div>
-              <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除</button>
+              <div>
+                <button class="tool-link" style="color:#60a5fa;" onclick="openEditModal('${t.id}')">✏️ 編輯</button>
+                <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除</button>
+              </div>
             </div>
           </div>`;
       }).join('');
@@ -897,6 +899,7 @@
               ${t.fare ? `<span style="color:var(--green); font-weight:700;">$${t.fare}</span>` : ''}
             </div>
             <div style="font-size:15px; font-weight:700; margin-top:4px;">${routeTitle}</div>
+            ${t.note ? `<div style="font-size:12px; color:var(--muted); margin-top:3px;">📝 ${t.note}</div>` : ''}
             <div class="ts-grid">
               <div onclick="editTimestamp('${t.id}','t1')" style="cursor:pointer;">
                 ${isPickup ? '📞 通知落地' : '🚗 出發接人'}：<strong>${t.t1 || '--:--'}</strong> ✎
@@ -913,16 +916,26 @@
             </div>
             <div style="display:flex; justify-content:space-between; margin-top:8px;">
               <button class="tool-link" onclick="restoreTask('${t.id}')">↩️ 誤按復原回待執行</button>
-              <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除紀錄</button>
+              <div>
+                <button class="tool-link" style="color:#60a5fa;" onclick="openEditModal('${t.id}')">✏️ 編輯</button>
+                <button class="tool-link" style="color:#f87171;" onclick="deleteTask('${t.id}')">刪除紀錄</button>
+              </div>
             </div>
           </div>`;
       }).join('');
     }
   }
 
+  // 開啟「新增」視窗
   function openAddModal() {
+    editingTaskId = null;
+    document.getElementById('modalTitle').textContent = '➕ 新增派單任務';
+    document.getElementById('modalSubmitBtn').textContent = '✅ 確認加入時間軸';
+    document.getElementById('rawPasteGroup').style.display = 'block';
+
     const today = new Date().toISOString().split('T')[0];
     document.getElementById('fDate').value = today;
+    document.getElementById('fTime').value = '19:10';
     document.getElementById('rawPaste').value = '';
     document.getElementById('fFlight').value = '';
     document.getElementById('fOrderNo').value = '';
@@ -931,30 +944,56 @@
     document.getElementById('fFare').value = '';
     document.getElementById('fNote').value = '';
     renderPlaceChips();
-    setFormType('pickup');
-    setFormTerminal('T1');
+    setFormType('pickup', false);
+    setFormTerminal('T1', false);
+    document.getElementById('addModal').classList.add('open');
+  }
+
+  // 開啟「編輯」視窗（帶入現有卡片資料）
+  function openEditModal(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+
+    editingTaskId = id;
+    document.getElementById('modalTitle').textContent = '✏️ 編輯派單任務';
+    document.getElementById('modalSubmitBtn').textContent = '💾 儲存修改並同步';
+    document.getElementById('rawPasteGroup').style.display = 'none';
+
+    document.getElementById('fDate').value = task.date || new Date().toISOString().split('T')[0];
+    document.getElementById('fTime').value = task.time || '19:10';
+    document.getElementById('fFlight').value = task.flight || '';
+    document.getElementById('fOrderNo').value = task.orderNo || '';
+    document.getElementById('fPickup').value = task.pickup || '';
+    document.getElementById('fDropoff').value = task.dropoff || '';
+    document.getElementById('fFare').value = task.fare || '';
+    document.getElementById('fNote').value = task.note || '';
+
+    renderPlaceChips();
+    setFormType(task.type || 'pickup', false);
+    setFormTerminal(task.terminal || '', false);
     document.getElementById('addModal').classList.add('open');
   }
 
   function closeModal(id) {
+    editingTaskId = null;
     document.getElementById(id).classList.remove('open');
   }
 
-  function setFormType(type) {
+  function setFormType(type, autoFill = true) {
     formState.type = type;
     document.getElementById('typePickup').classList.toggle('active', type === 'pickup');
     document.getElementById('typeP2p').classList.toggle('active', type === 'p2p');
     document.getElementById('pickupFieldGroup').style.display = type === 'p2p' ? 'block' : 'none';
     document.getElementById('dropoffLabel').textContent = type === 'pickup' ? '5. 下車目的地' : '5B. 下車目的地';
-    if (type === 'p2p' && formState.terminal) autoFillAirportDropoff();
+    if (autoFill && type === 'p2p' && formState.terminal) autoFillAirportDropoff();
   }
 
-  function setFormTerminal(term) {
+  function setFormTerminal(term, autoFill = true) {
     formState.terminal = term;
     document.getElementById('termT1').classList.toggle('active', term === 'T1');
     document.getElementById('termT2').classList.toggle('active', term === 'T2');
     document.getElementById('termNone').classList.toggle('active', term === '');
-    if (formState.type === 'p2p' && term) autoFillAirportDropoff();
+    if (autoFill && formState.type === 'p2p' && term) autoFillAirportDropoff();
   }
 
   function autoFillAirportDropoff() {
@@ -1015,7 +1054,8 @@
     }
   }
 
-  function saveNewTask() {
+  // 統一處理「新增」與「編輯儲存」
+  function saveTaskForm() {
     const date = document.getElementById('fDate').value;
     const time = document.getElementById('fTime').value;
     const pickup = cleanAddress(document.getElementById('fPickup').value);
@@ -1030,27 +1070,49 @@
       return;
     }
 
-    const newTask = normalizeTask({
-      id: 'T_' + Date.now(),
-      date, time,
-      type: formState.type,
-      orderNo: document.getElementById('fOrderNo').value.trim(),
-      flight: document.getElementById('fFlight').value.trim().toUpperCase(),
-      terminal: formState.terminal,
-      pickup, dropoff,
-      fare: document.getElementById('fFare').value.trim(),
-      note: document.getElementById('fNote').value.trim(),
-      flightStatus: '',
-      status: 'active',
-      step: 0,
-      t1: '', t2: '', t3: '', t4: ''
-    });
+    if (editingTaskId) {
+      const idx = tasks.findIndex(t => t.id === editingTaskId);
+      if (idx >= 0) {
+        const updatedTask = normalizeTask({
+          ...tasks[idx],
+          date, time,
+          type: formState.type,
+          orderNo: document.getElementById('fOrderNo').value.trim(),
+          flight: document.getElementById('fFlight').value.trim().toUpperCase(),
+          terminal: formState.terminal,
+          pickup, dropoff,
+          fare: document.getElementById('fFare').value.trim(),
+          note: document.getElementById('fNote').value.trim()
+        });
+        tasks[idx] = updatedTask;
+        saveLocal();
+        pushToCloud(updatedTask);
+      }
+      closeModal('addModal');
+      render();
+    } else {
+      const newTask = normalizeTask({
+        id: 'T_' + Date.now(),
+        date, time,
+        type: formState.type,
+        orderNo: document.getElementById('fOrderNo').value.trim(),
+        flight: document.getElementById('fFlight').value.trim().toUpperCase(),
+        terminal: formState.terminal,
+        pickup, dropoff,
+        fare: document.getElementById('fFare').value.trim(),
+        note: document.getElementById('fNote').value.trim(),
+        flightStatus: '',
+        status: 'active',
+        step: 0,
+        t1: '', t2: '', t3: '', t4: ''
+      });
 
-    tasks.push(newTask);
-    saveLocal();
-    pushToCloud(newTask);
-    closeModal('addModal');
-    switchTab('active');
+      tasks.push(newTask);
+      saveLocal();
+      pushToCloud(newTask);
+      closeModal('addModal');
+      switchTab('active');
+    }
   }
 
   function saveLocal() {
