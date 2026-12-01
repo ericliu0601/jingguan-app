@@ -183,10 +183,25 @@
       padding: 9px 6px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
     }
     .seg-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
-    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .chip {
-      background: #334155; color: #e2e8f0; border: none; padding: 5px 10px;
-      border-radius: 20px; font-size: 12px; cursor: pointer;
+    .chip-group { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+    .chip-pill {
+      display: inline-flex; align-items: center;
+      background: #334155; border-radius: 20px; overflow: hidden;
+      border: 1px solid #475569;
+    }
+    .chip-text {
+      background: none; border: none; color: #e2e8f0;
+      padding: 5px 8px 5px 11px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .chip-del {
+      background: rgba(0,0,0,0.2); border: none; color: #94a3b8;
+      padding: 5px 8px; font-size: 11px; cursor: pointer;
+    }
+    .chip-del:hover { color: #f87171; }
+    .chip-add {
+      background: rgba(59, 130, 246, 0.2); color: #60a5fa;
+      border: 1px dashed #3b82f6; padding: 5px 10px;
+      border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer;
     }
     .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); }
   </style>
@@ -202,7 +217,7 @@
         <span>•</span>
         <span id="mapModeLabel" onclick="toggleMapApp()" style="cursor:pointer; text-decoration:underline;">🗺️ Google Maps</span>
         <span>•</span>
-        <span onclick="manualPullFromCloud()" style="cursor:pointer;" title="點擊立即更新航班與班表">
+        <span onclick="manualPullFromCloud()" style="cursor:pointer;" title="點擊立即更新航班、常用地點與班表">
           <i id="syncDot" class="sync-dot"></i> <span id="syncText">本機模式</span>
         </span>
       </div>
@@ -302,22 +317,13 @@
     <div class="form-group" id="pickupFieldGroup" style="display:none;">
       <label class="form-label">5A. 上車地點（點對點 / 送機）</label>
       <input type="text" id="fPickup" class="form-input" placeholder="輸入上車飯店或地址" />
-      <div class="chip-group">
-        <button type="button" class="chip" onclick="fillInput('fPickup','桃園福容大飯店')">桃園福容</button>
-        <button type="button" class="chip" onclick="fillInput('fPickup','尊爵大飯店')">尊爵大飯店</button>
-        <button type="button" class="chip" onclick="fillInput('fPickup','古華花園飯店')">古華花園</button>
-      </div>
+      <div class="chip-group" id="pickupChips"></div>
     </div>
 
     <div class="form-group">
       <label class="form-label" id="dropoffLabel">5. 下車目的地</label>
       <input type="text" id="fDropoff" class="form-input" placeholder="輸入飯店或目的地" />
-      <div class="chip-group" id="dropoffChips">
-        <button type="button" class="chip" onclick="fillInput('fDropoff','桃園福容大飯店')">桃園福容</button>
-        <button type="button" class="chip" onclick="fillInput('fDropoff','尊爵大飯店')">尊爵大飯店</button>
-        <button type="button" class="chip" onclick="fillInput('fDropoff','古華花園飯店')">古華花園</button>
-        <button type="button" class="chip" onclick="fillInput('fDropoff','台北車站')">台北車站</button>
-      </div>
+      <div class="chip-group" id="dropoffChips"></div>
     </div>
 
     <div class="form-group" style="display:grid; grid-template-columns: 1fr 1.5fr; gap:8px;">
@@ -339,7 +345,7 @@
 <div id="settingsModal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-header">
-      <h2>⚙️ 雲端同步與航班設定</h2>
+      <h2>⚙️ 雲端同步與常用地點設定</h2>
       <button class="btn-icon" onclick="closeModal('settingsModal')">✕</button>
     </div>
     <div class="form-group">
@@ -350,6 +356,15 @@
       <button class="btn-icon btn-primary-sm" style="flex:1; justify-content:center;" onclick="saveSettings()">💾 儲存並立即同步</button>
       <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud()">🔄 立即拉取最新動態</button>
     </div>
+
+    <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <label class="form-label" style="margin:0;">📍 常用地點管理（自動同步試算表「常用地點」分頁）</label>
+        <button type="button" class="tool-link" onclick="resetDefaultPlaces()">恢復預設</button>
+      </div>
+      <div class="chip-group" id="settingsPlacesChips"></div>
+    </div>
+
     <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
       <label class="form-label">點擊航班編號時開啟的即時動態來源</label>
       <div class="seg-group">
@@ -375,8 +390,12 @@
 </div>
 
 <script>
+  const DEFAULT_PLACES = ['桃園福容大飯店', '尊爵大飯店', '古華花園飯店', '台北車站'];
+
   let tasks = JSON.parse(localStorage.getItem('jg_tasks') || '[]');
   let syncQueue = JSON.parse(localStorage.getItem('jg_sync_queue') || '[]');
+  let savedPlaces = JSON.parse(localStorage.getItem('jg_saved_places') || 'null') || [...DEFAULT_PLACES];
+  let placesDirty = JSON.parse(localStorage.getItem('jg_places_dirty') || 'false');
   let gasUrl = localStorage.getItem('jg_gas_url') || '';
   let mapApp = localStorage.getItem('jg_map_app') || 'google';
   let flightSource = localStorage.getItem('jg_flight_src') || 'google';
@@ -388,7 +407,6 @@
   window.addEventListener('DOMContentLoaded', () => {
     updateClock();
     setInterval(updateClock, 15000);
-    // 每 2 分鐘自動向 Google 試算表拉取最新班表與定時更新的航班動態
     setInterval(() => {
       if (gasUrl && navigator.onLine && document.visibilityState === 'visible') {
         manualPullFromCloud(true);
@@ -397,6 +415,7 @@
 
     updateMapLabel();
     updateSyncStatusUI();
+    renderPlaceChips();
 
     const params = new URLSearchParams(window.location.search);
     if (params.has('time') && (params.has('dest') || params.has('dropoff'))) {
@@ -433,7 +452,6 @@
     }
   });
 
-  // 切回網頁時自動刷新最新動態
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && gasUrl && navigator.onLine) {
       manualPullFromCloud(true);
@@ -445,6 +463,62 @@
     flushSyncQueue();
   });
   window.addEventListener('offline', updateSyncStatusUI);
+
+  // Saved Places Management (Multi-device Cloud Sync)
+  function savePlacesAndSync() {
+    localStorage.setItem('jg_saved_places', JSON.stringify(savedPlaces));
+    renderPlaceChips();
+    if (gasUrl) {
+      placesDirty = true;
+      localStorage.setItem('jg_places_dirty', 'true');
+      flushSyncQueue();
+    }
+  }
+
+  function addSavedPlace(targetInputId) {
+    const name = prompt('輸入要加入的常用地點名稱（會同步至所有裝置）：');
+    if (!name || !name.trim()) return;
+    const trimmed = name.trim();
+    if (!savedPlaces.includes(trimmed)) {
+      savedPlaces.push(trimmed);
+      savePlacesAndSync();
+    }
+    if (targetInputId) {
+      fillInput(targetInputId, trimmed);
+    }
+  }
+
+  function removeSavedPlace(index) {
+    const place = savedPlaces[index];
+    if (!confirm(`確定要從所有裝置移除常用地點「${place}」嗎？`)) return;
+    savedPlaces.splice(index, 1);
+    savePlacesAndSync();
+  }
+
+  function resetDefaultPlaces() {
+    if (!confirm('要恢復為預設的 4 個常用地點並同步至雲端嗎？')) return;
+    savedPlaces = [...DEFAULT_PLACES];
+    savePlacesAndSync();
+  }
+
+  function renderPlaceChips() {
+    const buildHtml = (targetInputId) => {
+      const pills = savedPlaces.map((p, idx) => `
+        <span class="chip-pill">
+          <button type="button" class="chip-text" onclick="${targetInputId ? `fillInput('${targetInputId}','${p.replace(/'/g, "\\'")}')` : ''}">${p}</button>
+          <button type="button" class="chip-del" onclick="removeSavedPlace(${idx})" title="刪除此地點">✕</button>
+        </span>
+      `).join('');
+      return `${pills}<button type="button" class="chip-add" onclick="addSavedPlace('${targetInputId || ''}')">＋ 新增常用</button>`;
+    };
+
+    const pEl = document.getElementById('pickupChips');
+    const dEl = document.getElementById('dropoffChips');
+    const sEl = document.getElementById('settingsPlacesChips');
+    if (pEl) pEl.innerHTML = buildHtml('fPickup');
+    if (dEl) dEl.innerHTML = buildHtml('fDropoff');
+    if (sEl) sEl.innerHTML = buildHtml('');
+  }
 
   function updateClock() {
     const now = new Date();
@@ -459,7 +533,6 @@
     return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   }
 
-  // 航班動態跳轉網址產生器
   function getFlightTrackerUrl(flightCode) {
     const clean = (flightCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!clean) return '#';
@@ -477,7 +550,6 @@
     render();
   }
 
-  // Navigation Helper
   function openNav(destination) {
     if (!destination) return;
     const encoded = encodeURIComponent(destination);
@@ -815,6 +887,7 @@
     document.getElementById('fDropoff').value = '';
     document.getElementById('fFare').value = '';
     document.getElementById('fNote').value = '';
+    renderPlaceChips();
     setFormType('pickup');
     setFormTerminal('T1');
     document.getElementById('addModal').classList.add('open');
@@ -933,6 +1006,7 @@
 
   function openSettings() {
     document.getElementById('gasUrlInput').value = gasUrl;
+    renderPlaceChips();
     setMapApp(mapApp);
     setFlightSource(flightSource);
     document.getElementById('settingsModal').classList.add('open');
@@ -977,7 +1051,9 @@
   }
 
   async function flushSyncQueue() {
-    if (!gasUrl || !navigator.onLine || syncQueue.length === 0) return;
+    if (!gasUrl || !navigator.onLine) return;
+    if (syncQueue.length === 0 && !placesDirty) return;
+
     updateSyncStatusUI('syncing');
     const remaining = [];
     for (const item of syncQueue) {
@@ -994,6 +1070,20 @@
     }
     syncQueue = remaining;
     localStorage.setItem('jg_sync_queue', JSON.stringify(syncQueue));
+
+    if (placesDirty) {
+      try {
+        await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'sync_places', places: savedPlaces })
+        });
+        placesDirty = false;
+        localStorage.setItem('jg_places_dirty', 'false');
+      } catch (e) {}
+    }
+
     updateSyncStatusUI();
   }
 
@@ -1002,7 +1092,12 @@
     updateSyncStatusUI('syncing');
     try {
       const res = await fetch(gasUrl);
-      const cloudTasks = await res.json();
+      const data = await res.json();
+
+      // 同時支援新版 { tasks, places } 與舊版陣列格式
+      const cloudTasks = Array.isArray(data) ? data : (data.tasks || []);
+      const cloudPlaces = !Array.isArray(data) && Array.isArray(data.places) ? data.places : null;
+
       if (Array.isArray(cloudTasks)) {
         const unsyncedIds = new Set(syncQueue.map(i => i.id));
         const localUnsynced = tasks.filter(t => unsyncedIds.has(t.id));
@@ -1017,11 +1112,18 @@
         });
         tasks = merged;
         saveLocal();
-        render();
-        if (!silent) alert('✅ 已同步最新班表與航班動態！');
       }
+
+      if (cloudPlaces && !placesDirty) {
+        savedPlaces = cloudPlaces;
+        localStorage.setItem('jg_saved_places', JSON.stringify(savedPlaces));
+        renderPlaceChips();
+      }
+
+      render();
+      if (!silent) alert('✅ 已同步最新班表、航班與常用地點！');
     } catch (e) {
-      if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 部署權限。');
+      if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 已重新部署為「新版本」。');
     }
     updateSyncStatusUI();
   }
