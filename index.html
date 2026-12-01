@@ -322,7 +322,7 @@
 
     <div class="form-group">
       <label class="form-label" id="dropoffLabel">5. 下車目的地</label>
-      <input type="text" id="fDropoff" class="form-input" placeholder="輸入飯店或目的地" />
+      <input type="text" id="fDropoff" class="form-input" placeholder="輸入飯店或完整門牌地址" />
       <div class="chip-group" id="dropoffChips"></div>
     </div>
 
@@ -404,7 +404,13 @@
 
   const DAYUAN_DEST = '25.0605,121.2015';
 
-  // 防呆正規化函式：避免試算表欄位格式或未重新部署導致 undefined
+  // 清理地址字串（移除開頭誤加的「到 / 前往 / 送至」等字眼，避免 Google Maps 模糊匹配成整個社區）
+  function cleanAddress(addr) {
+    return String(addr || '')
+      .replace(/^(到|前往|送至|送往|去)\s*/g, '')
+      .trim();
+  }
+
   function normalizeTask(raw) {
     if (!raw || typeof raw !== 'object') return null;
     let dateVal = String(raw.date || raw['日期'] || '').trim();
@@ -426,8 +432,8 @@
       orderNo: String(raw.orderNo || raw['派單車號'] || '').trim(),
       flight: String(raw.flight || raw['航班編號'] || '').trim().toUpperCase(),
       terminal: String(raw.terminal || raw['航廈'] || '').trim().toUpperCase(),
-      pickup: String(raw.pickup || raw['上車地點'] || '').trim(),
-      dropoff: String(raw.dropoff || raw['下車目的地'] || '').trim(),
+      pickup: cleanAddress(raw.pickup || raw['上車地點'] || ''),
+      dropoff: cleanAddress(raw.dropoff || raw['下車目的地'] || ''),
       fare: String(raw.fare || raw['車資'] || '').trim(),
       status: String(raw.status || raw['任務狀態'] || 'active').trim(),
       step: Number(raw.step ?? raw['目前階段'] ?? 0) || 0,
@@ -441,7 +447,6 @@
   }
 
   window.addEventListener('DOMContentLoaded', () => {
-    // 清理本機可能殘留的損壞/undefined 舊資料
     tasks = tasks.map(normalizeTask).filter(t => t && (t.dropoff || t.pickup));
     saveLocal();
 
@@ -513,7 +518,7 @@
   function addSavedPlace(targetInputId) {
     const name = prompt('輸入要加入的常用地點名稱（會同步至所有裝置）：');
     if (!name || !name.trim()) return;
-    const trimmed = name.trim();
+    const trimmed = cleanAddress(name);
     if (!savedPlaces.includes(trimmed)) {
       savedPlaces.push(trimmed);
       savePlacesAndSync();
@@ -568,7 +573,7 @@
     return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   }
 
-  // 直接搜尋純航班編號（去掉多餘文字，讓 Google 直接顯示原生航班卡片）
+  // 直接搜尋純航班號（不加「航班動態」），讓 Google 直接顯示原生航班卡片
   function getFlightTrackerUrl(flightCode) {
     const clean = (flightCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!clean) return '#';
@@ -586,9 +591,11 @@
     render();
   }
 
+  // 精準導航函式：清除開頭贅字並直接傳送完整輸入地址
   function openNav(destination) {
-    if (!destination) return;
-    const encoded = encodeURIComponent(destination);
+    const exactDest = cleanAddress(destination);
+    if (!exactDest) return;
+    const encoded = encodeURIComponent(exactDest);
     const url = mapApp === 'apple'
       ? `http://maps.apple.com/?daddr=${encoded}&dirflg=d`
       : `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
@@ -983,13 +990,11 @@
     if (/T2|二航|第二航廈/i.test(raw)) setFormTerminal('T2');
     else if (/T1|一航|第一航廈/i.test(raw)) setFormTerminal('T1');
 
-    // 抓取車牌 (RAM-7327) 或 #單號
     const plateMatch = raw.match(/\b([A-Za-z]{2,3}-\d{4})\b|#(\d+)|\b(\d{4})\b(?!:)/);
     if (plateMatch) {
       document.getElementById('fOrderNo').value = plateMatch[1] || plateMatch[2] || plateMatch[3];
     }
 
-    // 抓取手機號碼帶入備註
     const phoneMatch = raw.match(/(09\d{2}[-\s]?\d{3}[-\s]?\d{3})/);
     if (phoneMatch) {
       document.getElementById('fNote').value = phoneMatch[1];
@@ -1002,8 +1007,8 @@
       .replace(/\b([A-Za-z]{2,3}-\d{4})\b/, '')
       .replace(/(09\d{2}[-\s]?\d{3}[-\s]?\d{3})/, '')
       .replace(/T1|T2|第一航廈|第二航廈|一航|二航|接機|送機|#\d+/gi, '')
-      .replace(/^到/, '')
       .trim();
+    cleaned = cleanAddress(cleaned);
     if (cleaned) {
       if (formState.type === 'pickup') document.getElementById('fDropoff').value = cleaned;
       else document.getElementById('fPickup').value = cleaned;
@@ -1013,8 +1018,8 @@
   function saveNewTask() {
     const date = document.getElementById('fDate').value;
     const time = document.getElementById('fTime').value;
-    const pickup = document.getElementById('fPickup').value.trim();
-    const dropoff = document.getElementById('fDropoff').value.trim();
+    const pickup = cleanAddress(document.getElementById('fPickup').value);
+    const dropoff = cleanAddress(document.getElementById('fDropoff').value);
 
     if (!date || !time || !dropoff) {
       alert('請填寫日期、時間與下車目的地！');
