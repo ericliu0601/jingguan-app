@@ -85,7 +85,11 @@
     .time-flight {
       display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 8px;
     }
-    .big-time { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; }
+    .time-display-wrap { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .big-time { font-size: 28px; font-weight: 900; letter-spacing: 0.5px; }
+    .big-time.updated { color: var(--green); }
+    .sched-sub { font-size: 12px; color: var(--muted); text-decoration: line-through; }
+
     .flight-btn {
       background: rgba(56, 189, 248, 0.15);
       border: 1px solid rgba(56, 189, 248, 0.45);
@@ -105,11 +109,14 @@
       background: rgba(16, 185, 129, 0.15);
       border-left: 3px solid var(--green);
       color: #6ee7b7;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 700;
       padding: 5px 8px;
       border-radius: 4px;
       margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
     .route-text { font-size: 16px; font-weight: 700; line-height: 1.4; color: #f1f5f9; }
     .sub-info { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -218,7 +225,7 @@
         <span>•</span>
         <span id="mapModeLabel" onclick="toggleMapApp()" style="cursor:pointer; text-decoration:underline;">🗺️ Google Maps</span>
         <span>•</span>
-        <span onclick="manualPullFromCloud()" style="cursor:pointer;" title="點擊立即更新航班、常用地點與班表">
+        <span onclick="manualPullFromCloud(false, true)" style="cursor:pointer;" title="點擊立即更新航班預計時間與班表">
           <i id="syncDot" class="sync-dot"></i> <span id="syncText">本機模式</span>
         </span>
       </div>
@@ -290,7 +297,7 @@
         <input type="date" id="fDate" class="form-input" />
       </div>
       <div>
-        <label class="form-label">時間（決定時間軸排序）</label>
+        <label class="form-label">表定時間（若有航班動態會自動更新顯示）</label>
         <input type="time" id="fTime" class="form-input" value="19:10" />
       </div>
     </div>
@@ -355,7 +362,7 @@
     </div>
     <div style="display:flex; gap:8px; margin-bottom:14px;">
       <button class="btn-icon btn-primary-sm" style="flex:1; justify-content:center;" onclick="saveSettings()">💾 儲存並立即同步</button>
-      <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud()">🔄 立即拉取最新動態</button>
+      <button class="btn-icon" style="flex:1; justify-content:center;" onclick="manualPullFromCloud(false, true)">🔄 立即刷新航班時間</button>
     </div>
 
     <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
@@ -402,7 +409,7 @@
   let flightSource = localStorage.getItem('jg_flight_src') || 'google';
   let currentTab = 'active';
   let formState = { type: 'pickup', terminal: 'T1' };
-  let editingTaskId = null; // 記錄目前正在編輯的任務 ID，null 代表新增模式
+  let editingTaskId = null;
 
   const DAYUAN_DEST = '25.0605,121.2015';
 
@@ -410,6 +417,17 @@
     return String(addr || '')
       .replace(/^(到|前往|送至|送往|去)\s*/g, '')
       .trim();
+  }
+
+  // 從 flightStatus 字串（例如「準時 • 預計 20:37 (19:20更新)」）萃取出最新預計時間 HH:MM
+  function extractDynamicTime(task) {
+    if (!task.flightStatus) return null;
+    const match = String(task.flightStatus).match(/預計\s*(\d{1,2}:\d{2})/);
+    if (match) {
+      const parts = match[1].split(':');
+      return `${parts[0].padStart(2, '0')}:${parts[1]}`;
+    }
+    return null;
   }
 
   function normalizeTask(raw) {
@@ -455,7 +473,7 @@
     setInterval(updateClock, 15000);
     setInterval(() => {
       if (gasUrl && navigator.onLine && document.visibilityState === 'visible') {
-        manualPullFromCloud(true);
+        manualPullFromCloud(true, true);
       }
     }, 120000);
 
@@ -490,13 +508,13 @@
     }
     render();
     if (gasUrl) {
-      flushSyncQueue().then(() => manualPullFromCloud(true));
+      flushSyncQueue().then(() => manualPullFromCloud(true, true));
     }
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && gasUrl && navigator.onLine) {
-      manualPullFromCloud(true);
+      manualPullFromCloud(true, true);
     }
   });
 
@@ -740,9 +758,12 @@
   }
 
   function render() {
+    // 排序時優先採用最新航班預計時間
+    const getEffectiveTime = t => extractDynamicTime(t) || t.time;
+
     const activeTasks = tasks
       .filter(t => t.status !== 'done')
-      .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      .sort((a, b) => `${a.date} ${getEffectiveTime(a)}`.localeCompare(`${b.date} ${getEffectiveTime(b)}`));
 
     const doneTasks = tasks
       .filter(t => t.status === 'done')
@@ -762,7 +783,11 @@
     } else {
       const now = new Date();
       activeEl.innerHTML = activeTasks.map((t, idx) => {
-        const targetTime = new Date(`${t.date}T${t.time}:00`);
+        const dynamicTime = extractDynamicTime(t);
+        const displayTime = dynamicTime || t.time;
+        const isTimeChanged = dynamicTime && dynamicTime !== t.time;
+
+        const targetTime = new Date(`${t.date}T${displayTime}:00`);
         const diffMins = Math.round((targetTime - now) / 60000);
         let diffLabel = '';
         let isHighlight = idx === 0;
@@ -772,7 +797,7 @@
           else if (diffMins > 60) diffLabel = `⏳ 還有 ${Math.floor(diffMins/60)}h ${diffMins%60}m`;
           else if (diffMins > 0) diffLabel = `🔥 還有 ${diffMins} 分鐘`;
           else if (diffMins >= -45) diffLabel = `🔥 進行中（已過 ${Math.abs(diffMins)} 分）`;
-          else diffLabel = `⚠️ 已逾表定 ${Math.abs(diffMins)} 分`;
+          else diffLabel = `⚠️ 已逾預計 ${Math.abs(diffMins)} 分`;
         }
 
         let badgeHtml = '';
@@ -838,9 +863,16 @@
           ? `<a class="flight-btn" href="${getFlightTrackerUrl(t.flight)}" target="_blank" rel="noopener">✈️ ${t.flight} ↗</a>`
           : '';
 
+        const timeDisplayHtml = isTimeChanged
+          ? `<div class="time-display-wrap"><span class="big-time updated">${displayTime}</span><span class="sched-sub">表定 ${t.time}</span></div>`
+          : `<div class="time-display-wrap"><span class="big-time">${displayTime}</span></div>`;
+
         const liveBannerHtml = t.flightStatus
-          ? `<div class="flight-live-banner">📡 最新航班動態：${t.flightStatus}</div>`
-          : '';
+          ? `<div class="flight-live-banner">
+               <span>📡 ${t.flightStatus}</span>
+               <button type="button" onclick="manualPullFromCloud(false, true)" style="background:none;border:none;color:#6ee7b7;font-size:11px;text-decoration:underline;cursor:pointer;">🔄 刷新</button>
+             </div>`
+          : (t.flight && gasUrl ? `<div style="margin-bottom:6px;"><button type="button" onclick="manualPullFromCloud(false, true)" style="background:none;border:none;color:#38bdf8;font-size:12px;padding:0;text-decoration:underline;cursor:pointer;">🔄 立即抓取 ${t.flight} 最新預計時間</button></div>` : '');
 
         return `
           <div class="task-card ${isHighlight ? 'highlight' : ''}">
@@ -850,7 +882,7 @@
             </div>
             <div class="route-box">
               <div class="time-flight">
-                <span class="big-time">${t.time}</span>
+                ${timeDisplayHtml}
                 ${flightLinkHtml}
               </div>
               ${liveBannerHtml}
@@ -926,7 +958,6 @@
     }
   }
 
-  // 開啟「新增」視窗
   function openAddModal() {
     editingTaskId = null;
     document.getElementById('modalTitle').textContent = '➕ 新增派單任務';
@@ -949,7 +980,6 @@
     document.getElementById('addModal').classList.add('open');
   }
 
-  // 開啟「編輯」視窗（帶入現有卡片資料）
   function openEditModal(id) {
     const task = tasks.find(t => t.id === id);
     if (!task) return;
@@ -1054,7 +1084,6 @@
     }
   }
 
-  // 統一處理「新增」與「編輯儲存」
   function saveTaskForm() {
     const date = document.getElementById('fDate').value;
     const time = document.getElementById('fTime').value;
@@ -1132,7 +1161,7 @@
     localStorage.setItem('jg_gas_url', gasUrl);
     updateSyncStatusUI();
     closeModal('settingsModal');
-    if (gasUrl) flushSyncQueue().then(() => manualPullFromCloud());
+    if (gasUrl) flushSyncQueue().then(() => manualPullFromCloud(false, true));
   }
 
   function updateSyncStatusUI(state) {
@@ -1202,11 +1231,14 @@
     updateSyncStatusUI();
   }
 
-  async function manualPullFromCloud(silent = false) {
+  async function manualPullFromCloud(silent = false, refreshFlights = false) {
     if (!gasUrl) return;
     updateSyncStatusUI('syncing');
     try {
-      const res = await fetch(gasUrl);
+      const fetchUrl = refreshFlights
+        ? `${gasUrl}${gasUrl.includes('?') ? '&' : '?'}refreshFlights=1`
+        : gasUrl;
+      const res = await fetch(fetchUrl);
       const data = await res.json();
 
       const cloudTasks = Array.isArray(data) ? data : (data.tasks || []);
@@ -1235,7 +1267,7 @@
       }
 
       render();
-      if (!silent) alert('✅ 已同步最新班表、航班與常用地點！');
+      if (!silent) alert('✅ 已更新最新航班預計時間與班表！');
     } catch (e) {
       if (!silent) alert('⚠️ 同步失敗，請確認 Apps Script 已重新部署為「新版本」。');
     }
