@@ -271,7 +271,7 @@
 
     <div class="form-group">
       <label class="form-label">⚡ 快速貼上派單文字自動解析（選填）</label>
-      <textarea id="rawPaste" class="form-textarea" rows="2" placeholder="貼上文字，例如：12/2 19:10 NX616 T1 桃園福容大飯店 #7331"></textarea>
+      <textarea id="rawPaste" class="form-textarea" rows="2" placeholder="貼上文字或拍照辨識字，例如：12/1 20:30 DL 069 T2 新北市新店區央北一路16號3樓 0966-024-701 RAM-7327"></textarea>
       <button class="btn-icon" style="width:100%; justify-content:center; margin-top:6px; background:#334155;" onclick="parseRawText()">⚡ 解析並帶入下方欄位</button>
     </div>
 
@@ -305,12 +305,12 @@
 
     <div class="form-group" style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
       <div>
-        <label class="form-label">4. 航班編號（點擊可查即時動態）</label>
-        <input type="text" id="fFlight" class="form-input" placeholder="例：NX616" />
+        <label class="form-label">4. 航班編號（點擊直查 Google 動態）</label>
+        <input type="text" id="fFlight" class="form-input" placeholder="例：DL69" />
       </div>
       <div>
         <label class="form-label">派單 / 車號（選填）</label>
-        <input type="text" id="fOrderNo" class="form-input" placeholder="例：7331" />
+        <input type="text" id="fOrderNo" class="form-input" placeholder="例：RAM-7327" />
       </div>
     </div>
 
@@ -332,8 +332,8 @@
         <input type="number" id="fFare" class="form-input" placeholder="例：1000" />
       </div>
       <div>
-        <label class="form-label">備註（客姓/舉牌）</label>
-        <input type="text" id="fNote" class="form-input" placeholder="例：王先生 舉牌" />
+        <label class="form-label">備註（客姓/電話/舉牌）</label>
+        <input type="text" id="fNote" class="form-input" placeholder="例：0966-024-701" />
       </div>
     </div>
 
@@ -359,7 +359,7 @@
 
     <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <label class="form-label" style="margin:0;">📍 常用地點管理（自動同步試算表「常用地點」分頁）</label>
+        <label class="form-label" style="margin:0;">📍 常用地點管理（同步試算表「常用地點」分頁）</label>
         <button type="button" class="tool-link" onclick="resetDefaultPlaces()">恢復預設</button>
       </div>
       <div class="chip-group" id="settingsPlacesChips"></div>
@@ -368,7 +368,7 @@
     <div class="form-group" style="border-top:1px solid var(--border); padding-top:12px;">
       <label class="form-label">點擊航班編號時開啟的即時動態來源</label>
       <div class="seg-group">
-        <button type="button" class="seg-btn" id="flightGoogle" onclick="setFlightSource('google')">Google 航班動態</button>
+        <button type="button" class="seg-btn" id="flightGoogle" onclick="setFlightSource('google')">Google 搜尋純航班號</button>
         <button type="button" class="seg-btn" id="flightFr24" onclick="setFlightSource('fr24')">FlightRadar24 雷達</button>
       </div>
     </div>
@@ -404,7 +404,47 @@
 
   const DAYUAN_DEST = '25.0605,121.2015';
 
+  // 防呆正規化函式：避免試算表欄位格式或未重新部署導致 undefined
+  function normalizeTask(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    let dateVal = String(raw.date || raw['日期'] || '').trim();
+    if (dateVal.includes('T')) dateVal = dateVal.split('T')[0];
+
+    let timeVal = String(raw.time || raw['時間'] || '').trim();
+    if (timeVal.includes('T')) {
+      const dt = new Date(timeVal);
+      if (!isNaN(dt)) {
+        timeVal = `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}`;
+      }
+    }
+
+    return {
+      id: String(raw.id || raw['系統編號'] || ('T_' + Date.now())),
+      date: dateVal || new Date().toISOString().split('T')[0],
+      time: timeVal || '00:00',
+      type: String(raw.type || raw['任務類型'] || 'pickup').trim(),
+      orderNo: String(raw.orderNo || raw['派單車號'] || '').trim(),
+      flight: String(raw.flight || raw['航班編號'] || '').trim().toUpperCase(),
+      terminal: String(raw.terminal || raw['航廈'] || '').trim().toUpperCase(),
+      pickup: String(raw.pickup || raw['上車地點'] || '').trim(),
+      dropoff: String(raw.dropoff || raw['下車目的地'] || '').trim(),
+      fare: String(raw.fare || raw['車資'] || '').trim(),
+      status: String(raw.status || raw['任務狀態'] || 'active').trim(),
+      step: Number(raw.step ?? raw['目前階段'] ?? 0) || 0,
+      t1: String(raw.t1 || raw['時間1_落地或出發'] || '').trim(),
+      t2: String(raw.t2 || raw['時間2_接到或到點'] || '').trim(),
+      t3: String(raw.t3 || raw['時間3_客人上車'] || '').trim(),
+      t4: String(raw.t4 || raw['時間4_客人下車'] || '').trim(),
+      note: String(raw.note || raw['備註'] || '').trim(),
+      flightStatus: String(raw.flightStatus || raw['即時航班動態'] || '').trim()
+    };
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
+    // 清理本機可能殘留的損壞/undefined 舊資料
+    tasks = tasks.map(normalizeTask).filter(t => t && (t.dropoff || t.pickup));
+    saveLocal();
+
     updateClock();
     setInterval(updateClock, 15000);
     setInterval(() => {
@@ -420,23 +460,19 @@
     const params = new URLSearchParams(window.location.search);
     if (params.has('time') && (params.has('dest') || params.has('dropoff'))) {
       const todayStr = new Date().toISOString().split('T')[0];
-      const newTask = {
+      const newTask = normalizeTask({
         id: 'T_' + Date.now(),
         date: params.get('date') || todayStr,
         time: params.get('time'),
         type: params.get('type') || 'pickup',
         orderNo: params.get('orderNo') || '',
-        flight: (params.get('flight') || '').toUpperCase(),
-        terminal: (params.get('terminal') || 'T1').toUpperCase(),
+        flight: params.get('flight') || '',
+        terminal: params.get('terminal') || 'T1',
         pickup: params.get('pickup') || '',
         dropoff: params.get('dest') || params.get('dropoff') || '',
         fare: params.get('fare') || '',
-        note: params.get('note') || '',
-        flightStatus: '',
-        status: 'active',
-        step: 0,
-        t1: '', t2: '', t3: '', t4: ''
-      };
+        note: params.get('note') || ''
+      });
       tasks.push(newTask);
       saveLocal();
       pushToCloud(newTask);
@@ -464,7 +500,6 @@
   });
   window.addEventListener('offline', updateSyncStatusUI);
 
-  // Saved Places Management (Multi-device Cloud Sync)
   function savePlacesAndSync() {
     localStorage.setItem('jg_saved_places', JSON.stringify(savedPlaces));
     renderPlaceChips();
@@ -533,13 +568,14 @@
     return `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   }
 
+  // 直接搜尋純航班編號（去掉多餘文字，讓 Google 直接顯示原生航班卡片）
   function getFlightTrackerUrl(flightCode) {
     const clean = (flightCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!clean) return '#';
     if (flightSource === 'fr24') {
       return `https://www.flightradar24.com/data/flights/${clean.toLowerCase()}`;
     }
-    return `https://www.google.com/search?q=${encodeURIComponent(clean + ' 航班動態')}`;
+    return `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
   }
 
   function setFlightSource(src) {
@@ -725,7 +761,7 @@
         let diffLabel = '';
         let isHighlight = idx === 0;
 
-        if (!isNaN(diffMins)) {
+        if (!isNaN(diffMins) && Math.abs(diffMins) < 500000) {
           if (diffMins > 1440) diffLabel = `${t.date.slice(5)} 預約`;
           else if (diffMins > 60) diffLabel = `⏳ 還有 ${Math.floor(diffMins/60)}h ${diffMins%60}m`;
           else if (diffMins > 0) diffLabel = `🔥 還有 ${diffMins} 分鐘`;
@@ -743,8 +779,8 @@
         }
 
         const routeTitle = t.type === 'pickup'
-          ? `桃園機場 ${t.terminal || 'T1'} ➔ ${t.dropoff}`
-          : `${t.pickup} ➔ ${t.dropoff}`;
+          ? `桃園機場 ${t.terminal || 'T1'} ➔ ${t.dropoff || '未填目的地'}`
+          : `${t.pickup || '未填上車點'} ➔ ${t.dropoff || '未填目的地'}`;
 
         let statusText = '';
         let btnText = '';
@@ -775,7 +811,7 @@
         } else {
           if (t.step === 0) {
             statusText = '🚗 準備出發前往上車點';
-            btnText = `🚗 出發前往接人 ➔ 導航「${t.pickup}」`;
+            btnText = `🚗 出發前往接人 ➔ 導航「${t.pickup || '上車點'}」`;
             btnClass = 'btn-step-1';
           } else if (t.step === 1) {
             statusText = `🚘 前往上車點途中（${t.t1} 出發）`;
@@ -783,7 +819,7 @@
             btnClass = 'btn-step-2';
           } else if (t.step === 2) {
             statusText = `📍 ${t.t2} 已抵達門口等待客人`;
-            btnText = `🧳 乘客已上車 ➔ 導航「${t.dropoff}」`;
+            btnText = `🧳 乘客已上車 ➔ 導航「${t.dropoff || '目的地'}」`;
             btnClass = 'btn-step-3';
           } else {
             statusText = `🚘 載客前往目的地中（${t.t3} 上車）`;
@@ -793,7 +829,7 @@
         }
 
         const flightLinkHtml = t.flight
-          ? `<a class="flight-btn" href="${getFlightTrackerUrl(t.flight)}" target="_blank" rel="noopener">✈️ ${t.flight} 📡 查動態 ↗</a>`
+          ? `<a class="flight-btn" href="${getFlightTrackerUrl(t.flight)}" target="_blank" rel="noopener">✈️ ${t.flight} ↗</a>`
           : '';
 
         const liveBannerHtml = t.flightStatus
@@ -947,14 +983,26 @@
     if (/T2|二航|第二航廈/i.test(raw)) setFormTerminal('T2');
     else if (/T1|一航|第一航廈/i.test(raw)) setFormTerminal('T1');
 
-    const orderMatch = raw.match(/#(\d+)|\b(\d{4})\b(?!:)/);
-    if (orderMatch) document.getElementById('fOrderNo').value = orderMatch[1] || orderMatch[2];
+    // 抓取車牌 (RAM-7327) 或 #單號
+    const plateMatch = raw.match(/\b([A-Za-z]{2,3}-\d{4})\b|#(\d+)|\b(\d{4})\b(?!:)/);
+    if (plateMatch) {
+      document.getElementById('fOrderNo').value = plateMatch[1] || plateMatch[2] || plateMatch[3];
+    }
+
+    // 抓取手機號碼帶入備註
+    const phoneMatch = raw.match(/(09\d{2}[-\s]?\d{3}[-\s]?\d{3})/);
+    if (phoneMatch) {
+      document.getElementById('fNote').value = phoneMatch[1];
+    }
 
     let cleaned = raw
       .replace(/(\d{1,2})[\/\-](\d{1,2})/, '')
       .replace(/(\d{1,2}:\d{2})/, '')
       .replace(/\b([A-Za-z]{2}\s?\d{2,4})\b/, '')
+      .replace(/\b([A-Za-z]{2,3}-\d{4})\b/, '')
+      .replace(/(09\d{2}[-\s]?\d{3}[-\s]?\d{3})/, '')
       .replace(/T1|T2|第一航廈|第二航廈|一航|二航|接機|送機|#\d+/gi, '')
+      .replace(/^到/, '')
       .trim();
     if (cleaned) {
       if (formState.type === 'pickup') document.getElementById('fDropoff').value = cleaned;
@@ -977,7 +1025,7 @@
       return;
     }
 
-    const newTask = {
+    const newTask = normalizeTask({
       id: 'T_' + Date.now(),
       date, time,
       type: formState.type,
@@ -991,7 +1039,7 @@
       status: 'active',
       step: 0,
       t1: '', t2: '', t3: '', t4: ''
-    };
+    });
 
     tasks.push(newTask);
     saveLocal();
@@ -1094,17 +1142,16 @@
       const res = await fetch(gasUrl);
       const data = await res.json();
 
-      // 同時支援新版 { tasks, places } 與舊版陣列格式
       const cloudTasks = Array.isArray(data) ? data : (data.tasks || []);
       const cloudPlaces = !Array.isArray(data) && Array.isArray(data.places) ? data.places : null;
 
       if (Array.isArray(cloudTasks)) {
         const unsyncedIds = new Set(syncQueue.map(i => i.id));
         const localUnsynced = tasks.filter(t => unsyncedIds.has(t.id));
-        const merged = cloudTasks.map(ct => ({
-          ...ct,
-          step: Number(ct.step) || 0
-        }));
+        const merged = cloudTasks
+          .map(normalizeTask)
+          .filter(t => t && (t.dropoff || t.pickup));
+
         localUnsynced.forEach(lu => {
           const idx = merged.findIndex(m => m.id === lu.id);
           if (idx >= 0) merged[idx] = lu;
@@ -1155,18 +1202,16 @@
     if (!silent && !confirm('要載入 2 筆範例車趟測試介面嗎？')) return;
     const today = new Date().toISOString().split('T')[0];
     tasks = [
-      {
+      normalizeTask({
         id: 'SAMPLE_1', date: today, time: '19:10', type: 'pickup',
         orderNo: '7331', flight: 'NX616', terminal: 'T1',
-        pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例接機',
-        flightStatus: '', status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
-      },
-      {
+        pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例接機'
+      }),
+      normalizeTask({
         id: 'SAMPLE_2', date: today, time: '20:30', type: 'pickup',
-        orderNo: '7331', flight: 'DL69', terminal: 'T2',
-        pickup: '', dropoff: '桃園福容大飯店', fare: '900', note: '範例長程接機',
-        flightStatus: '', status: 'active', step: 0, t1: '', t2: '', t3: '', t4: ''
-      }
+        orderNo: 'RAM-7327', flight: 'DL69', terminal: 'T2',
+        pickup: '', dropoff: '新北市新店區央北一路16號3樓', fare: '1400', note: '0966-024-701'
+      })
     ];
     saveLocal();
     render();
